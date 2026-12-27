@@ -58,7 +58,7 @@ class Scan:
         try:
             await self._find()
             if self.hosts and not self.stopped.is_set():
-                self.on_progress(f"{len(self.hosts)} found. Checking {len(self.ports)} ports on each", 0.4)
+                self.on_progress(f"{len(self.hosts)} found. Checking {len(self.ports):,} ports on each", 0.4)
                 await self._loss()
                 await asyncio.gather(self._names(), self._ports(), self._far_macs())
             self._doubts()
@@ -87,7 +87,7 @@ class Scan:
             if ip in self.own:
                 self._alive(ip, "this computer", 0.0, self.own[ip])
         left = lambda: [ip for ip in everyone if ip not in self.hosts]
-        self.on_progress(f"Looking for devices at {len(everyone):,} addresses", 0.02)
+        self.on_progress(f"Looking for devices at {len(everyone):,} addresses" if len(everyone) > 1 else f"Looking for {everyone[0]}", 0.02)
         knocks = asyncio.gather(*(self._knock(ip, p) for ip in left() for p in (KNOCK if len(everyone) <= 1024 else KNOCK[::2])))
         for n in range(self.pings):                       # Wi-Fi devices often miss the first one
             if self.stopped.is_set():
@@ -95,7 +95,8 @@ class Scan:
             for ip, ms in (await self._thread(icmp.sweep, left(), 1.0 + n / 2, self.stopped.is_set)).items():
                 self._alive(ip, "ping", ms)
             await self._note_macs()
-            self.on_progress(f"{len(self.hosts)} found so far. Asking the quiet addresses again", 0.05 + 0.08 * n)
+            if left():
+                self.on_progress(f"{len(self.hosts)} found so far. Asking the quiet addresses again", 0.05 + 0.08 * n)
         await knocks
         await self._arp(left)
 

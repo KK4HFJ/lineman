@@ -31,7 +31,7 @@ On Debian, Ubuntu, or Raspberry Pi OS, `sudo apt install python3-venv libxcb-cur
 ## Using it
 
 1. **Networks:** the network you are on is there already. Add more, or import them all from CSV.
-2. Select one or more and choose **Scan selected**. A /24 takes about 10 to 30 seconds, and three run at a time. The bar at the bottom shows how it's going, on any page.
+2. Select one or more and choose **Scan selected**. A /24 takes about 10 to 30 seconds, and three run at a time. The log at the bottom shows what is happening, on any page.
 3. Double-click a network to see its **Devices**. Right-click a device for ping, trace, all ports, SNMP, Wake-on-LAN, or its web page.
 4. After a second scan, **What changed** lists new devices, quiet ones, and ports that opened or closed.
 

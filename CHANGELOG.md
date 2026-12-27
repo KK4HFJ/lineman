@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- A log window on every page takes the place of the status bar. It shows scans, the tools, router readings, and what Claude asks for, as they happen, with the progress bar and Stop on top. Drag its edge to resize it, hide it, clear it, or save it.
+- The tools show their progress. Before, a check of all ports gave no sign of life.
+
 ## 0.1.3
 
 - MAC addresses are noted the moment a device answers, before anything can clear them from the system's table. On Windows, a sleepy phone could still end up without one.

@@ -159,9 +159,9 @@ class AddGear(QDialog):
 
 
 class MapPage(QWidget):
-    def __init__(self, store):
+    def __init__(self, store, log=lambda text: None):
         super().__init__()
-        self.store, self.nodes = store, {}
+        self.store, self.nodes, self.log = store, {}, log
         self.list = QListWidget()
         self.list.setSpacing(3)
         self.list.currentItemChanged.connect(lambda *_: self.tell())
@@ -305,7 +305,12 @@ class MapPage(QWidget):
                 return
             self.reload()
             self.hint.setText(f"Reading {ip}…")
-            work.run(lambda: gear.read(self.store, ip), lambda _: self.reload(), lambda _: self.reload())
+            self.log(f"Reading {ip} over SNMP")
+
+            def end(result):
+                self.log(f"{ip}: {result if isinstance(result, Exception) else 'read'}")
+                self.reload()
+            work.run(lambda: gear.read(self.store, ip), end, end)
 
     def remove(self):
         g = self.picked()
@@ -316,8 +321,11 @@ class MapPage(QWidget):
     def read_all(self):
         self.again.setEnabled(False)
         self.hint.setText("Reading…")
+        self.log("Reading all routers and switches over SNMP")
 
         def end(_):
+            for g in self.store.gear():
+                self.log(f"{g['name']}: {g['error'] or 'read'}")
             self.again.setEnabled(True)
             self.reload()
         work.run(lambda: gear.refresh(self.store, 0), end, end)

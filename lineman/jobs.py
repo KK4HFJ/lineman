@@ -51,7 +51,7 @@ class Jobs:
 
         def work():
             if not scan.stopped.is_set():
-                job.state = "running"
+                job.state, job.text = "running", "Starting"
                 changed(job)
                 scan.on_progress, scan.on_host = progress, lambda h: host(job, h)
                 try:

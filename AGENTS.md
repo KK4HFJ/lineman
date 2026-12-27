@@ -27,7 +27,7 @@ Lineman is a network scanner with a window, a command line, and an MCP server th
 | `store.py`, `gear.py` | The database; routers, switches, and the map |
 | `tools.py`, `answers.py` | DNS, RDAP, wake, diagnose; every sentence the user reads |
 | `mcptools.py`, `mcpserver.py`, `cli.py` | The AI tools and their rules, the two ways to serve them, the command line |
-| `app.py`, `mappage.py`, `toolpage.py`, `work.py` | The window |
+| `app.py`, `mappage.py`, `toolpage.py`, `logpanel.py`, `work.py` | The window |
 
 Don't weaken these without the owner's yes:
 

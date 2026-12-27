@@ -77,7 +77,8 @@ def test_a_scan_from_start_to_table(win, keep, host, monkeypatch, until):
     win.show_devices("10.1.20.0/24")
     win.devices.scan()
     until(lambda: win.devices.table.rowCount() == 2)
-    assert win.devices.scan_button.text() == "Stop" and "50%" in cell(win.networks.table, "Cameras", 7).text()
+    assert win.devices.scan_button.text() == "Stop"
+    until(lambda: "50%" in cell(win.networks.table, "Cameras", 7).text())
     done[0] = True
     until(lambda: win.devices.scan_button.text() == "Scan")
     assert cell(win.devices.table, "gate-cam", 0).text() == "● Answered"
@@ -137,31 +138,82 @@ def test_closing_stops_the_scans(qt, keep, host, monkeypatch, until):
     assert job.done.wait(3) and job.state == "stopped"
 
 
-def test_the_status_bar_follows_a_scan_on_every_page(win, host, monkeypatch, until):
+def test_the_log_follows_a_scan_on_every_page(win, host, monkeypatch, until):
     done = [False]
-    fake_scan(monkeypatch, host("10.1.20.5", A), host("10.1.20.6", B), hold=done)
-    a = win.activity
-    assert not a.bar.isVisible() and "Nothing is being scanned" in a.text.text()
+    fake_scan(monkeypatch, host("10.1.20.5", A, "gate-cam", [80]), host("10.1.20.6", B), hold=done)
+    p = win.panel
+    log = p.text.toPlainText
+    assert not p.bar.isVisible() and not p.button.isVisible()
     win.networks.scan(["10.1.20.0/24"])
-    assert a.bar.isVisible() and "Scanning Cameras" in a.text.text() and a.button.text() == "Stop"   # with no wait
-    until(lambda: a.bar.value() == 50)
+    assert p.bar.isVisible() and "Cameras (VLAN 20, 10.1.20.0/24): scan started" in log() and p.button.text() == "Stop"   # with no wait
+    until(lambda: p.bar.value() == 50)
     win.nav.setCurrentRow(4)
-    assert a.bar.isVisible()
+    assert p.bar.isVisible()
     done[0] = True
-    until(lambda: "Scan finished" in a.text.text())
-    assert "2 devices found" in a.text.text() and not a.bar.isVisible()
-    a.button.click()
+    until(lambda: p.button.text() == "Show devices")
+    for words in ("10.1.20.5 answered (ping)", "10.1.20.5 is gate-cam", "10.1.20.5 has port 80 HTTP open", "Done. 2 devices found. It took"):
+        assert log().count(words) == 1, words
+    assert not p.bar.isVisible()
+    p.button.click()
     assert win.stack.currentWidget() is win.devices and win.devices.table.rowCount() == 2
 
 
-def test_the_status_bar_counts_several_networks_and_stops_them(win, host, monkeypatch, until):
+def test_the_log_counts_several_networks_and_stops_them(win, host, monkeypatch, until):
     fake_scan(monkeypatch, host("10.1.20.5", A), hold=[False])
     win.networks.scan(["10.1.20.0/24", "10.1.30.0/24"])
-    a = win.activity
-    assert "Scanning 2 networks, 0 done" in a.text.text() and a.button.text() == "Stop all"
+    p = win.panel
+    assert p.button.text() == "Stop all"
     until(lambda: all(j.state == "running" for j in win.jobs.all.values()))
-    a.button.click()
-    until(lambda: a.text.text().startswith("Stopped at"))
+    p.button.click()
+    until(lambda: "All 2 networks are done" in p.text.toPlainText())
+    assert p.text.toPlainText().count("Stopped. 1 device found.") == 2
+
+
+def test_the_ports_tool_shows_progress_and_stops(win, host, monkeypatch, until):
+    fake_scan(monkeypatch, host("10.1.20.5", A, "", [22]), hold=[False])
+    win.open_tool("ports", host="10.1.20.5", ports="all")
+    p = win.panel
+    log = p.text.toPlainText
+    until(lambda: p.bar.isVisible() and p.bar.maximum() == 100 and p.bar.value() == 50)
+    assert "Ports: started for 10.1.20.5 all" in log() and "10.1.20.5 has port 22 SSH open" in log() and p.button.text() == "Stop"
+    p.button.click()
+    until(lambda: not win.tools.running())
+    until(lambda: not p.bar.isVisible() and not p.button.isVisible())
+    assert "Ports: Stopped. 1 open port." in log()
+
+
+def test_a_community_name_never_reaches_the_log(win, monkeypatch, until):
+    monkeypatch.setattr("lineman.toolpage.snmp.info", lambda ip, name: (_ for _ in ()).throw(net.Problem("no answer")))
+    t = win.tools.tools["snmp"]
+    t.fill(host="10.0.0.1", name="hush-hush")
+    t.go()
+    until(lambda: not t.stopped)
+    assert "SNMP: started for 10.0.0.1" in win.panel.text.toPlainText() and "hush" not in win.panel.text.toPlainText()
+
+
+def test_what_claude_asks_for_is_logged_once(win, keep, until):
+    from lineman.mcptools import Desk
+    Desk(keep).call("devices", {"search": "printer"}, "claude-code")
+    until(lambda: "Claude asked for devices (search=printer)" in win.panel.text.toPlainText())
+    win.tick()
+    assert win.panel.text.toPlainText().count("Claude asked") == 1
+
+
+def test_a_hidden_log_shows_its_newest_line_and_stays_hidden(win, keep):
+    before = win.stack.height()
+    win.panel.fold.click()
+    QApplication.processEvents()
+    assert win.panel.height() < 70 and win.stack.height() > before + 80      # the page takes the room, and no gap is left
+    win.panel.fold.click()
+    QApplication.processEvents()
+    assert abs(win.stack.height() - before) < 8
+    win.panel.fold.click()
+    win.say("Something happened")
+    assert not win.panel.text.isVisible() and "Something happened" in win.panel.line.text()
+    win.close()
+    w = app.Window(keep)
+    assert w.panel.text.isHidden() and w.panel.fold.text() == "Show log"
+    w.close()
 
 
 def test_scan_selected_never_does_nothing_in_silence(win, keep, monkeypatch):

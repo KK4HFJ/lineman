@@ -1,5 +1,6 @@
 """The Tools page: one tab for each single-purpose tool."""
 import threading
+import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
@@ -7,7 +8,13 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineE
                                QWidget)
 
 from . import answers, icmp, net, probes, services, snmp, tools, work
+from .logpanel import took
 from .net import Problem
+
+
+class Flag(threading.Event):
+    """Set by Stop. Calling it asks whether it is set."""
+    __call__ = threading.Event.is_set
 
 
 class Tool(QWidget):
@@ -16,6 +23,8 @@ class Tool(QWidget):
     def __init__(self, about, fields, job):
         super().__init__()
         self.job, self.fields, self.stopped = job, {}, None
+        self.title, self.log = "", lambda text: None      # the page fills these in
+        self.part = None                                  # how far along, 0 to 1, when that can be known
         text = QLabel(about)
         text.setWordWrap(True)
         row = QHBoxLayout()
@@ -59,29 +68,47 @@ class Tool(QWidget):
     def go(self):
         if self.stopped:
             return
-        flag = self.stopped = threading.Event()
+        flag = self.stopped = Flag()
         self.button.setText("Stop")
         self.out.setPlainText("")
+
+        values, began = self.values(), time.monotonic()
+        about = " ".join(w.text().strip() for w in self.fields.values()
+                         if isinstance(w, QLineEdit) and w.echoMode() == QLineEdit.EchoMode.Normal and w.text().strip())
+        self.part, said = None, set()
+        self.log(f"{self.title}: started{' for ' + about if about else ''}")
 
         def say(text):
             if not flag.is_set():
                 work.on_gui(lambda: self.out.appendPlainText(text))
 
+        def step(text, part=None):
+            """Progress, for the bar and the log. The same step is logged once."""
+            def show():
+                if self.stopped is flag:
+                    self.part = part
+                    if text not in said:
+                        said.add(text)
+                        self.log(f"{self.title}: {text}")
+            work.on_gui(show)
+
         def end(text=None):
             if self.stopped is flag:
-                self.stopped = None
+                self.stopped = self.part = None
                 self.button.setText("Run")
                 if text:
                     self.out.appendPlainText(text)
-        values = self.values()
-        work.run(lambda: self.job(values, say, flag.is_set), end,
+                first = next((x for x in (text or "").splitlines() if x.strip()), "done")
+                self.log(f"{self.title}: {'stopped. ' if flag.is_set() and not first.startswith('Stopped') else ''}{first}"
+                         f"  ({took(time.monotonic() - began)})")
+        work.run(lambda: self.job(values, say, flag, step), end,
                  lambda e: end(str(e) if isinstance(e, Problem) else f"{type(e).__name__}: {e}"))
 
     def stop(self):
         self.stopped.set()
 
 
-def _ping(v, say, stop):
+def _ping(v, say, stop, step):
     ip = net.resolve(v["host"])
     say(f"Pinging {v['host']}" + (f" ({ip})" if ip != v["host"] else "") + "\n")
     got = icmp.ping(ip, 1_000_000 if v["forever"] else 5, pause=0.8, stop=stop,
@@ -89,7 +116,7 @@ def _ping(v, say, stop):
     return "\n" + answers.ping_text(v["host"], ip, got) if got else "Stopped."
 
 
-def _trace(v, say, stop):
+def _trace(v, say, stop, step):
     ip = net.resolve(v["host"])
     say(f"The way to {v['host']}" + (f" ({ip})" if ip != v["host"] else "") + "\n")
 
@@ -100,7 +127,7 @@ def _trace(v, say, stop):
     return "\n" + answers.trace_text(v["host"], ip, hops).split("\n")[0] if hops else "Nothing answered on the way there."
 
 
-def _ports(v, say, stop):
+def _ports(v, say, stop, step):
     from .jobs import ports_for
     from .scan import Scan
     ip = net.resolve(v["host"])
@@ -108,16 +135,23 @@ def _ports(v, say, stop):
     say(f"Checking {answers.count(len(ports), 'port')} on {ip}. " + ("This takes some minutes.\n" if len(ports) > 5000 else "\n"))
     said = set()
     scan = Scan(ip, ports, pings=1)
+    scan.stopped = stop                                   # so that Stop ends it at once
 
     def found(h):
         for p, r in list(h["ports"].items()):
             if p not in said and r:
                 said.add(p)
                 say(answers.port_text(p, r, True))
-        if stop():
-            scan.stop()
+                step(f"{ip} has port {answers.port_text(p, r)} open", progress.part)
     scan.on_host = found
-    scan.on_progress = lambda *_: scan.stop() if stop() else None
+
+    def progress(text, part):
+        if not text.endswith("Checking ports"):
+            progress.text = text
+        progress.part = part
+        step(progress.text, part)
+    progress.text, progress.part = "Looking for it", 0.0
+    scan.on_progress = progress
     scan.run()
     h = scan.hosts.get(ip)
     if not h:
@@ -126,29 +160,29 @@ def _ports(v, say, stop):
         f"\n{n}" for n in services.notes(h["ports"]))
 
 
-def _diagnose(v, say, stop):
+def _diagnose(v, say, stop, step):
     port = None
     if v["port"]:
         port = net.parse_ports(v["port"])[0]
     mark = {True: "OK  ", False: "FAIL", None: "NOTE"}
-    return "\n" + tools.diagnose(v["target"], port, lambda t, ok: say(f"[{mark[ok]}]  {t}"))["verdict"]
+    return "\n" + tools.diagnose(v["target"], port, lambda t, ok: (say(f"[{mark[ok]}]  {t}"), step(t)))["verdict"]
 
 
-def _dns(v, say, stop):
+def _dns(v, say, stop, step):
     return answers.dns_text(tools.dns_lookup(v["name"], v["type"], v["server"]))
 
 
-def _snmp(v, say, stop):
+def _snmp(v, say, stop, step):
     ip = net.resolve(v["host"])
     return answers.snmp_text(ip, snmp.info(ip, v["name"] or "public"))
 
 
-def _wake(v, say, stop):
+def _wake(v, say, stop, step):
     return f"The wake-up packet for {tools.wake(v['mac'])} was sent. Nothing comes back from it. Ping the computer in a minute to see."
 
 
 class ToolPage(QTabWidget):
-    def __init__(self):
+    def __init__(self, log=lambda text: None):
         super().__init__()
         self.setDocumentMode(True)
         self.tools = {}
@@ -175,7 +209,11 @@ class ToolPage(QTabWidget):
                                          [("mac", "MAC address", "AA:BB:CC:DD:EE:FF")], _wake)),
         ):
             self.tools[key] = tool
+            tool.title, tool.log = title, log
             self.addTab(tool, title)
+
+    def running(self):
+        return [t for t in self.tools.values() if t.stopped]
 
     def open(self, key, run=True, **values):
         tool = self.tools[key]

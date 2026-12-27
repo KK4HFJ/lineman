@@ -1,17 +1,17 @@
 """The Lineman window."""
 import json
 import sys
-import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from . import __version__, answers, gear, mcpserver, net, services, store, work
+from . import answers, gear, mcpserver, net, services, store, work
 from .jobs import Jobs
+from .logpanel import JobLog, LogPanel, ai_line
 from .mappage import MapPage
 from .toolpage import ToolPage
 
@@ -616,87 +616,9 @@ class ClaudePage(QWidget):
             return
         out = []
         for line in reversed(lines):
-            try:
-                r = json.loads(line)
-                out.append(f"{r['time'][:16].replace('T', ' ')}  {r['tool']}  " + ", ".join(f"{k}={v}" for k, v in r["args"].items()) +
-                           ("  (refused or failed)" if r["result"] == "failed" else ""))
-            except (ValueError, KeyError, AttributeError):
-                continue
+            if got := ai_line(line):
+                out.append(f"{got[0][:16].replace('T', ' ')}  {got[1]}")
         self.log.setPlainText("\n".join(out))
-
-
-class Activity(QWidget):
-    """The bottom of the window, on every page: what is being scanned, how far along it is, and how it ended."""
-
-    def __init__(self, win):
-        super().__init__()
-        self.win, self.batch, self.go = win, [], None
-        self.said, self.until = "", 0.0
-        self.last = "Ready. Nothing is being scanned."
-        self.bar, self.text, self.button = QProgressBar(), QLabel(), QPushButton()
-        self.bar.setRange(0, 100)
-        self.bar.setFixedWidth(220)
-        self.button.clicked.connect(lambda: self.go and self.go())
-        row = QHBoxLayout(self)
-        row.setContentsMargins(8, 3, 4, 3)
-        row.setSpacing(10)
-        for w in (self.bar, self.text, self.button):
-            row.addWidget(w, 1 if w is self.text else 0)
-        self.refresh()
-
-    def say(self, text, seconds=6):
-        self.said, self.until = text, time.monotonic() + seconds
-        self.refresh()
-
-    def offer(self, title, fn):
-        self.button.setVisible(bool(title))
-        self.button.setText(title)
-        self.go = fn
-
-    def title(self, job):
-        n = next((n for n in self.win.store.networks() if n["cidr"] == job.scan.target), None)
-        return answers.network_title(n) if n else job.scan.target
-
-    def refresh(self):
-        jobs = self.win.jobs
-        busy = jobs.busy()
-        for j in busy:
-            if j not in self.batch:
-                self.batch.append(j)
-        self.bar.setVisible(bool(busy))
-        if busy:
-            self.bar.setValue(int(100 * sum(j.part for j in self.batch) / len(self.batch)))
-            running = [j for j in busy if j.state == "running"]
-            seconds = int(time.time() - min((j.scan.started or time.time() for j in self.batch), default=time.time()))
-            if len(self.batch) == 1:
-                line = f"Scanning {self.title(busy[0])}: {busy[0].text}"
-            else:
-                line = (f"Scanning {len(self.batch)} networks, {len(self.batch) - len(busy)} done. Now: " +
-                        ", ".join(self.title(j) for j in running))
-            line += f"  ({seconds // 60}:{seconds % 60:02d})"
-            self.offer("Stop" if len(busy) == 1 else "Stop all", jobs.stop)
-        elif self.batch:                                  # the last one just ended
-            done, self.batch = self.batch, []
-            at = time.strftime("%H:%M")
-            found = sum(len(j.scan.hosts) for j in done)
-            bad = [j for j in done if j.state == "failed"]
-            word = "Scan failed" if bad else "Stopped" if any(j.state == "stopped" for j in done) else "Scan finished"
-            if len(done) == 1:
-                self.last = f"{word} at {at}. {self.title(done[0])}: " + (done[0].text if bad else f"{answers.count(found, 'device')} found.")
-                self.offer("Show devices", lambda c=done[0].scan.target: self.win.show_devices(c))
-            else:
-                self.last = f"{word} at {at}. {len(done)} networks, {answers.count(found, 'device')} found." + (f" {len(bad)} failed." if bad else "")
-                self.offer("What changed", lambda: self.win.nav.setCurrentRow(2))
-            line = self.last
-        else:
-            line = self.last
-            if self.go is None:
-                self.button.hide()
-        if time.monotonic() < self.until:
-            line = self.said
-        if self.text.text() != line:
-            self.text.setText(line)
-            self.text.setToolTip(line)
 
 
 class Window(QMainWindow):
@@ -710,13 +632,13 @@ class Window(QMainWindow):
         self.store.pref("started", True)
         self.setWindowTitle("Lineman")
         self.setWindowIcon(icon())
-        self.resize(1240, 780)
+        self.resize(1240, 860)
         self.nav, self.stack = QListWidget(), QStackedWidget()
         self.nav.setFixedWidth(150)
         self.nav.setSpacing(2)
         self.nav.setFrameShape(QListWidget.Shape.NoFrame)
         self.networks, self.devices, self.changes = NetworksPage(self), DevicesPage(self), ChangesPage(self)
-        self.map, self.tools, self.claude = MapPage(self.store), ToolPage(), ClaudePage(self)
+        self.map, self.tools, self.claude = MapPage(self.store, self.say), ToolPage(self.say), ClaudePage(self)
         self.pages = [("Networks", self.networks), ("Devices", self.devices), ("What changed", self.changes), ("Map", self.map),
                       ("Tools", self.tools), ("Claude", self.claude)]
         for n, (title, page) in enumerate(self.pages):
@@ -734,10 +656,17 @@ class Window(QMainWindow):
         row.setSpacing(0)
         row.addWidget(self.nav)
         row.addWidget(self.stack, 1)
-        self.setCentralWidget(body)
-        self.activity = Activity(self)
-        self.statusBar().addWidget(self.activity, 1)
-        self.statusBar().addPermanentWidget(QLabel(f"Lineman {__version__}"))
+        self.panel = LogPanel(self)
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.split.setChildrenCollapsible(False)
+        self.split.addWidget(body)
+        self.split.addWidget(self.panel)
+        self.split.setStretchFactor(0, 1)
+        self.setCentralWidget(self.split)
+        kept = self.store.pref("log") or {}
+        self.panel.height_was = kept.get("height", 190)
+        self.split.setSizes([600, self.panel.height_was])
+        self.panel.show_log(kept.get("shown", True))
         self.newest = self.store.newest()
         self.dirty = False
         self.timer = QTimer(self, interval=400)
@@ -745,7 +674,7 @@ class Window(QMainWindow):
         self.timer.start()
 
     def say(self, text):
-        self.activity.say(text)
+        self.panel.write(text)
 
     def turn(self, n):
         self.stack.setCurrentIndex(n)
@@ -759,7 +688,8 @@ class Window(QMainWindow):
         self.stack.currentWidget() is self.networks or self.turn(self.stack.currentIndex())
 
     def tick(self):
-        self.activity.refresh()
+        self.panel.refresh()
+        self.panel.follow_ai()
         if self.jobs.busy():
             self.networks.tick()
             if self.devices.job() and self.stack.currentWidget() is self.devices:
@@ -771,12 +701,20 @@ class Window(QMainWindow):
 
     def scan(self, target, ports):
         try:
+            log = None
+
             def changed(job):
+                log.changed(job)
                 if job.done.is_set():
                     self.dirty = True
-            job = self.jobs.start(target, ports, changed)
-            self.activity.until = 0
-            self.activity.refresh()                       # at once, not at the next tick
+            busy = self.jobs.busy()
+            log = JobLog(self.panel.title(net.parse_target(target)[0]), self.panel.write)
+            job = self.jobs.start(target, ports, changed, log.host)
+            if job in busy:
+                self.say(f"{log.title} is being scanned already.")
+            else:
+                self.say(f"{log.title}: scan started, {answers.count(len(job.scan.ports), 'port')} to check on each device.")
+            self.panel.refresh()                          # at once, not at the next tick
             self.networks.tick()
             return job
         except net.Problem as e:
@@ -792,6 +730,9 @@ class Window(QMainWindow):
 
     def closeEvent(self, e):
         self.timer.stop()
+        shown = not self.panel.text.isHidden()
+        height = self.split.sizes()[1] if shown else self.panel.height_was
+        self.store.pref("log", {"height": height, "shown": shown})
         self.jobs.stop()
         for t in self.tools.tools.values():
             if t.stopped:
