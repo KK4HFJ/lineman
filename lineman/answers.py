@@ -4,7 +4,8 @@ import time
 from . import services
 
 
-SURE = ("This computer", "Router")
+def certain(kind):
+    return kind == "Router" or kind.startswith("This computer")
 
 
 def ago(t):
@@ -27,7 +28,7 @@ def called(h):
     if h.get("label") or h["name"]:
         return h.get("label") or h["name"]
     if h["kind"]:
-        return h["kind"] + ("" if h["kind"] in SURE else " (likely)")
+        return h["kind"] + ("" if certain(h["kind"]) else " (likely)")
     title = next((r["title"] for r in h["ports"].values() if r.get("title")), "")
     return (h["maker"] if h["maker"] != "Private address" else "") or (f'"{title}" web page' if title else "unnamed device")
 
@@ -60,7 +61,7 @@ def device_line(h):
     if h["name"] and h.get("label"):
         parts.append(h["name"])
     if h["kind"] and not parts[1].startswith(h["kind"]):
-        parts.append(f"likely {h['kind']}" if h["kind"] not in SURE else h["kind"])
+        parts.append(f"likely {h['kind']}" if not certain(h["kind"]) else h["kind"])
     if h["maker"] and h["maker"] not in parts[1]:
         parts.append("private MAC" if h["maker"] == "Private address" else h["maker"])
     parts.append("ports " + ", ".join(port_text(p, r) for p, r in h["ports"].items()) if h["ports"] else "no open ports found")
@@ -74,8 +75,8 @@ def device_line(h):
 def device(h, where=()):
     """Everything about one device."""
     out = [f"{called(h)} at {h['ip']}" + (f". It {quiet(h)}." if h.get("misses") else " answered the last scan.")]
-    if h["kind"] and h["kind"] != "This computer":
-        out.append(f"{'Kind' if h['kind'] in SURE else 'Likely kind'}: {h['kind']}, because {h['why']}.")
+    if h["kind"]:
+        out.append(f"{'Kind' if certain(h['kind']) else 'Likely kind'}: {h['kind']}, because {h['why']}.")
     for k, v in (("Name on the network", h["name"]), ("MAC address", h["mac"]), ("Maker", h["maker"]), ("Your note", h.get("note"))):
         if v:
             out.append(f"{k}: {v}" + (" (made up by the device, as phones do on Wi-Fi)" if v == "Private address" else ""))

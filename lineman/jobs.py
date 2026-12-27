@@ -34,7 +34,9 @@ class Jobs:
     def start(self, target, ports="common", changed=lambda job: None, host=lambda job, h: None):
         ports = ports_for(ports)
         scan = Scan(target, ports, routers=lambda: gear.arp(self.store))
-        scan.before = {h["ip"]: set(h["ports"]) for h in self.store.view(scan.target)[1]}
+        known = self.store.view(scan.target)[1]
+        scan.before = {h["ip"]: set(h["ports"]) for h in known}
+        macs = {(h["ip"], h["name"]): h["mac"] for h in known if h["mac"] and h["name"]}
         if len(ports) > 1000 and len(scan.ips) > 16:
             raise Problem("That many ports is for one device or a few at a time. Pick 'common' for a whole network.")
         same = next((j for j in self.all.values() if not j.done.is_set() and j.scan.target == scan.target), None)
@@ -54,6 +56,11 @@ class Jobs:
                 scan.on_progress, scan.on_host = progress, lambda h: host(job, h)
                 try:
                     scan.run()
+                    for h in scan.hosts.values():         # the same name at the same address is the same device
+                        if not h["mac"] and (h["ip"], h["name"]) in macs:
+                            h["mac"] = macs[h["ip"], h["name"]]
+                            h["maker"] = services.maker(h["mac"])
+                            scan._think(h)
                     job.saved = self.store.save_scan(scan, self.by)
                 except Exception as e:
                     job.state, job.text = "failed", f"The scan stopped on an error: {type(e).__name__}: {e}"

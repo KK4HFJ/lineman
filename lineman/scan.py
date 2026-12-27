@@ -117,6 +117,15 @@ class Scan:
             with ThreadPoolExecutor(128) as many:
                 macs = await asyncio.gather(*(asyncio.get_running_loop().run_in_executor(many, icmp.send_arp, ip) for ip in ips))
             found = {ip: m for ip, m in zip(ips, macs) if m}
+            # Wi-Fi loses ARP replies. The system may have caught one that we missed, and if not, ask again
+            for again in range(3):
+                if not (missing := [ip for ip in ips if ip in self.hosts and ip not in found]):
+                    break
+                table = await self._thread(net.neighbors)
+                found |= {ip: table[ip][0] for ip in missing if ip in table}
+                for ip in missing:
+                    if ip not in found and (mac := await self._thread(icmp.send_arp, ip)):
+                        found[ip] = mac
         else:
             end = time.monotonic() + 9
             while True:                                   # Linux takes a few seconds to settle a doubtful entry
@@ -205,7 +214,7 @@ class Scan:
 
     def _think(self, h):
         if h["ip"] in self.own:
-            h["kind"], h["why"] = "This computer", "Lineman runs on it"
+            h["kind"], h["why"] = f"This computer ({net.this_system()})", "Lineman runs on it"
         elif h["ip"] == self.way_out:
             h["kind"], h["why"] = "Router", "this computer reaches the internet through it"
         else:

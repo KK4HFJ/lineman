@@ -43,6 +43,22 @@ def mac_text(mac):
     return ":".join(digits[i:i + 2] for i in range(0, 12, 2)).upper()
 
 
+def this_system():
+    """'Windows 11', 'macOS 15', or the Linux name, for the computer Lineman runs on."""
+    import platform
+    if sys.platform == "win32":
+        v = sys.getwindowsversion()
+        if v.product_type != 1:
+            return "Windows Server " + re.sub(r"\D*(\d{4}).*", r"\1", platform.win32_ver()[0])
+        return "Windows 11" if v.build >= 22000 else f"Windows {platform.release()}"      # 11 still calls itself 10.0
+    if sys.platform == "darwin":
+        return "macOS " + platform.mac_ver()[0].split(".")[0]
+    try:
+        return clean(platform.freedesktop_os_release()["PRETTY_NAME"], 40)
+    except (OSError, KeyError):
+        return "Linux"
+
+
 def interfaces():
     """[{name, ip, network, mac, up}] for each IPv4 address on this computer, loopback left out."""
     out, stats = [], psutil.net_if_stats()

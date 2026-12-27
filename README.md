@@ -8,7 +8,7 @@ Lineman finds what is on your networks, remembers it, and tells you what changed
 
 ![The devices on one network, with one selected](docs/devices.png)
 
-> **Status:** version 0.1. The scanner is tested with real packets on Linux. On Windows 11 the window and the tests run, but it has not scanned a real network yet. The Mac part is untested.
+> **Status:** version 0.1. The scanner is tested with real packets on Linux. It has scanned one small real network on Windows 11. The Mac part is untested.
 
 ## Install
 
@@ -104,4 +104,4 @@ For a server or a Raspberry Pi: `lineman-cli --help`. For example:
 
 ## License
 
-MIT
+MIT. The list of makers is IEEE's registry by way of [oui-data](https://github.com/silverwind/oui-data), BSD-2-Clause.

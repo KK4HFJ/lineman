@@ -1,4 +1,8 @@
-"""What a port usually is, and what is worth knowing about it."""
+"""What a port usually is, what is worth knowing about it, and who makes a device."""
+import functools
+import gzip
+import re
+from pathlib import Path
 
 # port: (short name, what it is in plain words)
 KNOWN = {
@@ -74,20 +78,31 @@ def notes(ports):
     return out
 
 
+PHONES = [                                                # phones hide their maker on Wi-Fi, but most give their name away
+    (r"ipad", "iPad"), (r"iphone", "iPhone"), (r"galaxy-?tab|\bsm-[tx]\d{3}", "Samsung tablet (Android)"),
+    (r"galaxy|\bsm-[agsnf]\d{3}|\bs2\d-?(ultra|plus|fe)\b|(-s-)(s2\d|a\d\d|z-?(fold|flip)-?\d|note-?\d\d)\b", "Samsung phone (Android)"),
+    (r"\bpixel-?\d", "Google phone (Android)"), (r"oneplus|redmi|xiaomi|^android", "Android phone or tablet")]
+
+
 def guess(maker, ports, name, mac):
-    """A likely kind of device and the reason, or ("", ""). A guess, and always shown as one."""
+    """A likely kind of device and the reason, or ("", ""). A guess, and always shown as one.
+    What the device is comes before what it does: a Raspberry Pi that runs OctoPrint is a Raspberry Pi."""
     m, n = maker.lower(), name.lower()
     shown = " ".join(f"{r.get('banner', '')} {r.get('title', '')} {r.get('server', '')}" for r in ports.values()).lower()
+    phone = next((kind for look, kind in PHONES if re.search(look, n)), "")
+    octo = "octoprint" in shown or "octopi" in n
     rules = [
+        ("Raspberry Pi" + (" with OctoPrint" if octo else ""), "raspberry" in m or "raspbian" in shown or "raspberrypi" in n,
+         "of its maker" if "raspberry" in m else "of its login text or name"),
+        ("ESP32 or ESP8266", "espressif" in m or n.startswith(("esp32", "esp-", "esp_", "esp8266")), "of its maker or name"),
+        (phone, bool(phone), "of its name"),
+        ("iPhone or iPad", 62078 in ports, "it has the iPhone sync port open"),
         ("Printer", 9100 in ports or 515 in ports or (631 in ports and 22 not in ports), "it has a printer port open"),
         ("Camera", 554 in ports or 8554 in ports, "it offers a video stream"),
-        ("iPhone or iPad", 62078 in ports, "it has the iPhone sync port open"),
         ("ESPHome device", 6053 in ports, "it has the ESPHome port open"),
-        ("3D printer server", "octoprint" in shown or "octopi" in n, "it says OctoPrint"),
+        ("3D printer server", octo, "it says OctoPrint"),
         ("Router or access point", any(w in shown for w in ("openwrt", "luci", "routeros", "unifi", "pfsense", "opnsense", "dropbear"))
          or 8291 in ports, "of what it says on its login or web page"),
-        ("Raspberry Pi", "raspberry" in m or "raspbian" in shown, "of its maker" if "raspberry" in m else "of its login text"),
-        ("ESP32 or ESP8266", "espressif" in m or n.startswith(("esp32", "esp-", "esp_", "esp8266")), "of its maker or name"),
         ("Windows computer", 3389 in ports or (135 in ports and 445 in ports), "it has Windows ports open"),
         ("Chromecast or TV", 8009 in ports, "it has the Chromecast port open"),
         ("Linux computer", "ubuntu" in shown or "debian" in shown, "of its login text"),
@@ -106,8 +121,11 @@ def maker(mac):
         return ""
     if private_mac(mac):
         return "Private address"
-    from netaddr import EUI, core
-    try:
-        return EUI(mac).oui.registration().org
-    except core.NotRegisteredError:
-        return ""
+    digits, table = mac.replace(":", ""), _makers()
+    return next((table[digits[:n]] for n in (9, 7, 6) if digits[:n] in table), "")      # small makers share a block, so longest first
+
+
+@functools.cache
+def _makers():
+    raw = (Path(__file__).parent / "assets" / "makers.txt.gz").read_bytes()
+    return dict(line.split("\t", 1) for line in gzip.decompress(raw).decode().split("\n"))

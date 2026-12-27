@@ -47,3 +47,8 @@ def test_scan_this_computer(web):
 def test_trace_to_this_computer():
     hops = icmp.trace("127.0.0.1", timeout=2)
     assert hops and hops[-1]["ip"] == "127.0.0.1"
+
+
+def test_this_system_has_a_name():
+    import platform
+    assert {"Windows": "Windows", "Darwin": "macOS"}.get(platform.system(), "") in net.this_system() != ""

@@ -281,3 +281,78 @@ def test_guesses_say_why():
     assert services.guess("Espressif Inc.", {}, "", C)[0] == "ESP32 or ESP8266"
     assert services.guess("", {80: {}}, "", "") == ("", "")
     assert services.maker(B).startswith("Raspberry Pi") and services.maker("DA:00:00:00:00:01") == "Private address"
+
+
+def test_makers():
+    assert services.maker("94:A9:90:00:00:01").startswith("Espressif")
+    assert services.maker("C8:5C:E2:7A:BC:DE").startswith("SYNERGY")      # a small maker inside a shared block
+    assert services.maker("") == ""
+
+
+def test_what_it_is_comes_before_what_it_does():
+    ports = {22: {"banner": "SSH-2.0-OpenSSH Debian"}, 80: {"title": "OctoPrint Login"}, 631: {}, 8554: {}}
+    assert services.guess(services.maker(B), ports, "shop.lan", B) == ("Raspberry Pi with OctoPrint", "of its maker")
+    assert services.guess("", ports, "shop.lan", "")[0] == "Camera"
+
+
+@pytest.mark.parametrize("name,kind", [
+    ("Pat-s-S25-Ultra.lan", "Samsung phone (Android)"), ("Pat-s-S24", "Samsung phone (Android)"), ("Galaxy-A54-5G", "Samsung phone (Android)"),
+    ("Pat-s-Galaxy-Tab-S9.lan", "Samsung tablet (Android)"), ("Pixel-9-Pro", "Google phone (Android)"), ("Pats-iPhone", "iPhone"),
+    ("Pats-iPad.lan", "iPad"), ("nas-s25.lan", ""), ("switch-a24", ""), ("pixelserver", ""), ("tools-20", "")])
+def test_phones_by_name(name, kind):
+    assert services.guess("Private address", {80: {}}, name, "DA:00:00:00:00:01")[0] == kind
+
+
+def test_a_lost_arp_reply_on_windows_is_made_up_for(monkeypatch):
+    """One reply comes the first time, one is in the system's table, one comes on the second try, one never does."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from lineman import icmp, scan
+    asked = []
+
+    def send_arp(ip):
+        asked.append(ip)
+        return {"10.0.0.1": A, "10.0.0.3": C}.get(ip, "") if ip != "10.0.0.3" or asked.count(ip) > 1 else ""
+    monkeypatch.setattr(scan, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(icmp, "send_arp", send_arp)
+    monkeypatch.setattr(net, "neighbors", lambda: {"10.0.0.2": (B, False), "10.0.0.9": (B, False)})
+    s = scan.Scan("10.0.0.0/28")
+
+    async def go():
+        s.pool, s.own, s.way_out, s.near = scan.ThreadPoolExecutor(4), {}, "", {str(i) for i in s.ips}
+        for n in (1, 2, 3, 4):
+            s._alive(f"10.0.0.{n}", "ping", 1.0)
+        await s._arp(lambda: [])
+    asyncio.run(go())
+    assert {ip: h["mac"] for ip, h in s.hosts.items()} == {"10.0.0.1": A, "10.0.0.2": B, "10.0.0.3": C, "10.0.0.4": ""}
+
+
+def test_a_mac_missed_once_is_kept_from_last_time(keep, scanned, host, monkeypatch):
+    from lineman import jobs, scan
+    scanned("10.0.0.0/24", [host("10.0.0.5", B, "pi"), host("10.0.0.6", C, "sensor")])
+
+    def run(self):
+        self.started = self.ended = 2_000_000.0
+        self.own, self.way_out = {}, ""
+        self.hosts = {"10.0.0.5": host("10.0.0.5", "", "pi"), "10.0.0.6": host("10.0.0.6", "", "someone-else")}
+    monkeypatch.setattr(scan.Scan, "run", run)
+    jobs.Jobs(keep, "test").start("10.0.0.0/24").done.wait(5)
+    now = {h["ip"]: h["mac"] for h in keep.view("10.0.0.0/24")[1] if not h["misses"]}
+    assert now == {"10.0.0.5": B, "10.0.0.6": ""}
+
+
+def test_windows_11_is_not_called_10(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(net.sys, "platform", "win32")
+    monkeypatch.setattr("platform.release", lambda: "10")
+    monkeypatch.setattr("platform.win32_ver", lambda: ("2022Server", "", "", ""))
+    for build, kind, says in ((26100, 1, "Windows 11"), (19045, 1, "Windows 10"), (20348, 3, "Windows Server 2022")):
+        monkeypatch.setattr(net.sys, "getwindowsversion", lambda: SimpleNamespace(build=build, product_type=kind), raising=False)
+        assert net.this_system() == says
+
+
+def test_what_is_known_is_not_called_likely(host):
+    line = lambda kind: answers.device_line({**host("10.0.0.1"), "kind": kind})
+    assert "likely" not in line("This computer (Windows 11)") and "likely" not in line("Router")
+    assert "likely" in line("Router or access point") and "likely" in line("Raspberry Pi")

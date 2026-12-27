@@ -10,6 +10,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+from . import services
 from .net import Problem, clean
 
 HOME = Path(os.environ.get("LINEMAN_HOME") or Path.home() / ".lineman")
@@ -202,6 +203,7 @@ class Store:
     @staticmethod
     def _host(r):
         h = json.loads(r["host"])
+        h["maker"] = h["maker"] or services.maker(h["mac"])        # the list of makers grows
         h["ports"] = {int(p): v for p, v in h["ports"].items()}
         return {**h, "key": r["key"], "label": r["label"], "note": r["note"], "first": r["first"], "last": r["last"]}
 

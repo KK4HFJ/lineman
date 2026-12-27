@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- On Windows, a device that answers but loses its ARP reply no longer ends up without a MAC address.
+- A current list of makers, with 54,000 entries. Newer ESP32 boards and laptops were missing from the old one.
+- Phones and tablets are recognized by name, such as "Samsung phone (Android)".
+- A Raspberry Pi is called that whatever it runs, for example "Raspberry Pi with OctoPrint".
+- This computer's own system is shown, such as "This computer (Windows 11)".
+- The open ports get the spare width in the devices list.
+
 ## 0.1.1
 
 - A status bar at the bottom of every page: what is being scanned, a progress bar, the time so far, and Stop. When it ends, it says what was found and takes you there.
