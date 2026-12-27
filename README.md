@@ -8,6 +8,8 @@ Lineman finds what is on your networks, remembers it, and tells you what changed
 
 ![The devices on one network, with one selected](docs/devices.png)
 
+Read the article: [I wanted a network scanner I could ask questions, so I made Lineman](https://kk4hfj.com/blog/lineman-network-scanner-ask-questions?utm_source=github)
+
 > **Status:** version 0.1. The scanner is tested with real packets on Linux. It has scanned one small real network on Windows 11. On a Mac, its tests pass on GitHub's machines, but no person has used it there yet. If you do, please open an issue and say how it went.
 
 ## Install
