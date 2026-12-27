@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- MAC addresses are noted the moment a device answers, before anything can clear them from the system's table. On Windows, a sleepy phone could still end up without one.
+- More room for the likely kind.
+
 ## 0.1.2
 
 - On Windows, a device that answers but loses its ARP reply no longer ends up without a MAC address.

@@ -94,9 +94,16 @@ class Scan:
                 break
             for ip, ms in (await self._thread(icmp.sweep, left(), 1.0 + n / 2, self.stopped.is_set)).items():
                 self._alive(ip, "ping", ms)
+            await self._note_macs()
             self.on_progress(f"{len(self.hosts)} found so far. Asking the quiet addresses again", 0.05 + 0.08 * n)
         await knocks
         await self._arp(left)
+
+    async def _note_macs(self):
+        """Right after a device answers, the system knows its MAC. A later ARP request that fails can wipe that."""
+        for ip, (mac, _) in (await self._thread(net.neighbors)).items():
+            if ip in self.near and ip in self.hosts and not self.hosts[ip]["mac"]:
+                self.hosts[ip]["mac"], self.hosts[ip]["maker"] = mac, services.maker(mac)
 
     async def _knock(self, ip, port):
         """Any answer to a connection, even a refusal, means somebody is there."""
@@ -119,7 +126,7 @@ class Scan:
             found = {ip: m for ip, m in zip(ips, macs) if m}
             # Wi-Fi loses ARP replies. The system may have caught one that we missed, and if not, ask again
             for again in range(3):
-                if not (missing := [ip for ip in ips if ip in self.hosts and ip not in found]):
+                if not (missing := [ip for ip in ips if ip in self.hosts and ip not in found and not self.hosts[ip]["mac"]]):
                     break
                 table = await self._thread(net.neighbors)
                 found |= {ip: table[ip][0] for ip in missing if ip in table}

@@ -356,3 +356,31 @@ def test_what_is_known_is_not_called_likely(host):
     line = lambda kind: answers.device_line({**host("10.0.0.1"), "kind": kind})
     assert "likely" not in line("This computer (Windows 11)") and "likely" not in line("Router")
     assert "likely" in line("Router or access point") and "likely" in line("Raspberry Pi")
+
+
+def test_a_mac_is_noted_before_a_failed_request_wipes_it(monkeypatch):
+    """The phone answers the ping, then sleeps: the ARP request fails and clears the system's entry."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from lineman import icmp, probes, scan
+    table = {"10.0.0.1": (A, False), "10.0.0.2": (B, False)}
+
+    def send_arp(ip):
+        table.pop(ip, None)
+        return ""
+
+    async def silent(*a):
+        return probes.SILENT
+    monkeypatch.setattr(scan, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(icmp, "send_arp", send_arp)
+    monkeypatch.setattr(icmp, "sweep", lambda ips, *a: {ip: 210.0 for ip in ips if ip == "10.0.0.1"})
+    monkeypatch.setattr(probes, "is_open", silent)
+    monkeypatch.setattr(net, "neighbors", lambda: dict(table))
+    s = scan.Scan("10.0.0.0/29")
+
+    async def go():
+        s.pool, s.slots, s.own, s.way_out, s.near = scan.ThreadPoolExecutor(4), asyncio.Semaphore(9), {}, "", {str(i) for i in s.ips}
+        await s._find()
+    asyncio.run(go())
+    assert {ip: h["mac"] for ip, h in s.hosts.items()} == {"10.0.0.1": A}      # and .2, a leftover entry, is not a device

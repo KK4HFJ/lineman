@@ -296,7 +296,7 @@ class DevicesPage(QWidget):
             bar.addWidget(w)
         bar.addWidget(self.find, 1)
         bar.addWidget(save)
-        self.table = table(self.HEADS, (98, 155, 100, 140, 205, 125, 125, 52, 80))
+        self.table = table(self.HEADS, (98, 155, 100, 190, 205, 125, 125, 52, 80))
         head = self.table.horizontalHeader()              # spare width goes to the ports, not to the last column
         head.setSectionResizeMode(len(self.HEADS) - 1, QHeaderView.ResizeMode.Interactive)
         head.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
