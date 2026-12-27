@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- A status bar at the bottom of every page: what is being scanned, a progress bar, the time so far, and Stop. When it ends, it says what was found and takes you there.
+- The networks list keeps each scan's result in its Progress column, so a quick scan still shows.
+- **Scan selected** says so when no network is selected, and needs no selection when there is only one.
+- The Map page shows why a router couldn't be read without a click.
+
 ## 0.1.0
 
 First version.

@@ -217,6 +217,8 @@ class MapPage(QWidget):
             self.list.addItem(it)
             if g["ip"] == here:
                 self.list.setCurrentItem(it)
+        if self.list.currentItem() is None and rows:      # show what is wrong without a click
+            self.list.setCurrentRow(next((i for i, g in enumerate(rows) if g["error"]), 0))
         self.list.blockSignals(False)
         self.tell()
         self.draw()

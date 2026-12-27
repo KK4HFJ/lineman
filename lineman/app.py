@@ -1,13 +1,14 @@
 """The Lineman window."""
 import json
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox,
-                               QPlainTextEdit, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import __version__, answers, gear, mcpserver, net, services, store, work
 from .jobs import Jobs
@@ -86,7 +87,7 @@ class NetworkBox(QDialog):
 
 
 class NetworksPage(QWidget):
-    HEADS = ("Claude", "Name", "VLAN", "Network", "Group", "Devices", "Last scan", "Now", "Note")
+    HEADS = ("Claude", "Name", "VLAN", "Network", "Group", "Devices", "Last scan", "Progress", "Note")
 
     def __init__(self, win):
         super().__init__()
@@ -103,7 +104,7 @@ class NetworksPage(QWidget):
         self.ports.setToolTip(f"common: {len(services.COMMON)} well-known ports. quick: {len(services.QUICK)}.")
         self.scan_some, self.scan_all, self.stop = QPushButton("Scan selected"), QPushButton("Scan all"), QPushButton("Stop")
         self.scan_some.setDefault(True)
-        self.scan_some.clicked.connect(lambda: self.scan(self.selected()))
+        self.scan_some.clicked.connect(self.scan_selected)
         self.scan_all.clicked.connect(lambda: self.scan([n["cidr"] for n in self.store.networks()]))
         self.stop.clicked.connect(self.win.jobs.stop)
         for text, fn in (("Add…", self.add), ("Import CSV…", self.load), ("Paste list…", self.paste), ("Export…", self.save)):
@@ -158,11 +159,11 @@ class NetworksPage(QWidget):
 
     def tick(self):
         """Show how the running scans are doing."""
-        busy = {j.scan.target: j for j in self.win.jobs.all.values() if not j.done.is_set() or j.state == "failed"}
+        latest = {j.scan.target: j for j in self.win.jobs.all.values()}      # it keeps the result, so a quick scan still shows
         self.filling = True
         for r in range(self.table.rowCount()):
-            j = busy.get(self.cidr(r))
-            text = "" if j is None else j.text if j.state == "failed" else "Waiting" if j.state == "waiting" else f"{j.part:.0%}  {j.text}"
+            j = latest.get(self.cidr(r))
+            text = "" if j is None else j.text if j.done.is_set() else "Waiting" if j.state == "waiting" else f"{j.part:.0%}  {j.text}"
             if (cell := self.table.item(r, 7)).text() != text:
                 cell.setText(text)
                 cell.setToolTip(text)
@@ -173,9 +174,16 @@ class NetworksPage(QWidget):
         if not self.filling and cell.column() == 0:
             self.store.save_network(self.cidr(cell.row()), ai_ok=cell.checkState() == Qt.CheckState.Checked)
 
+    def scan_selected(self):
+        """With only one network in the list there is nothing to choose."""
+        rows = self.store.networks()
+        some = self.selected() or ([rows[0]["cidr"]] if len(rows) == 1 else [])
+        if some:
+            self.scan(some)
+        else:
+            warn(self, "Click a network's name to select it first. Ctrl+click picks several. The Claude tick only lets Claude scan it; it doesn't select it." if rows else "Add a network first.")
+
     def scan(self, cidrs):
-        if not cidrs:
-            self.win.say("Select one or more networks first.")
         for c in cidrs:
             self.win.scan(c, self.ports.currentText())
 
@@ -613,6 +621,80 @@ class ClaudePage(QWidget):
         self.log.setPlainText("\n".join(out))
 
 
+class Activity(QWidget):
+    """The bottom of the window, on every page: what is being scanned, how far along it is, and how it ended."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.batch, self.go = win, [], None
+        self.said, self.until = "", 0.0
+        self.last = "Ready. Nothing is being scanned."
+        self.bar, self.text, self.button = QProgressBar(), QLabel(), QPushButton()
+        self.bar.setRange(0, 100)
+        self.bar.setFixedWidth(220)
+        self.button.clicked.connect(lambda: self.go and self.go())
+        row = QHBoxLayout(self)
+        row.setContentsMargins(8, 3, 4, 3)
+        row.setSpacing(10)
+        for w in (self.bar, self.text, self.button):
+            row.addWidget(w, 1 if w is self.text else 0)
+        self.refresh()
+
+    def say(self, text, seconds=6):
+        self.said, self.until = text, time.monotonic() + seconds
+        self.refresh()
+
+    def offer(self, title, fn):
+        self.button.setVisible(bool(title))
+        self.button.setText(title)
+        self.go = fn
+
+    def title(self, job):
+        n = next((n for n in self.win.store.networks() if n["cidr"] == job.scan.target), None)
+        return answers.network_title(n) if n else job.scan.target
+
+    def refresh(self):
+        jobs = self.win.jobs
+        busy = jobs.busy()
+        for j in busy:
+            if j not in self.batch:
+                self.batch.append(j)
+        self.bar.setVisible(bool(busy))
+        if busy:
+            self.bar.setValue(int(100 * sum(j.part for j in self.batch) / len(self.batch)))
+            running = [j for j in busy if j.state == "running"]
+            seconds = int(time.time() - min((j.scan.started or time.time() for j in self.batch), default=time.time()))
+            if len(self.batch) == 1:
+                line = f"Scanning {self.title(busy[0])}: {busy[0].text}"
+            else:
+                line = (f"Scanning {len(self.batch)} networks, {len(self.batch) - len(busy)} done. Now: " +
+                        ", ".join(self.title(j) for j in running))
+            line += f"  ({seconds // 60}:{seconds % 60:02d})"
+            self.offer("Stop" if len(busy) == 1 else "Stop all", jobs.stop)
+        elif self.batch:                                  # the last one just ended
+            done, self.batch = self.batch, []
+            at = time.strftime("%H:%M")
+            found = sum(len(j.scan.hosts) for j in done)
+            bad = [j for j in done if j.state == "failed"]
+            word = "Scan failed" if bad else "Stopped" if any(j.state == "stopped" for j in done) else "Scan finished"
+            if len(done) == 1:
+                self.last = f"{word} at {at}. {self.title(done[0])}: " + (done[0].text if bad else f"{answers.count(found, 'device')} found.")
+                self.offer("Show devices", lambda c=done[0].scan.target: self.win.show_devices(c))
+            else:
+                self.last = f"{word} at {at}. {len(done)} networks, {answers.count(found, 'device')} found." + (f" {len(bad)} failed." if bad else "")
+                self.offer("What changed", lambda: self.win.nav.setCurrentRow(2))
+            line = self.last
+        else:
+            line = self.last
+            if self.go is None:
+                self.button.hide()
+        if time.monotonic() < self.until:
+            line = self.said
+        if self.text.text() != line:
+            self.text.setText(line)
+            self.text.setToolTip(line)
+
+
 class Window(QMainWindow):
     def __init__(self, keep=None):
         super().__init__()
@@ -649,15 +731,17 @@ class Window(QMainWindow):
         row.addWidget(self.nav)
         row.addWidget(self.stack, 1)
         self.setCentralWidget(body)
+        self.activity = Activity(self)
+        self.statusBar().addWidget(self.activity, 1)
         self.statusBar().addPermanentWidget(QLabel(f"Lineman {__version__}"))
         self.newest = self.store.newest()
         self.dirty = False
-        self.timer = QTimer(self, interval=600)
+        self.timer = QTimer(self, interval=400)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
 
     def say(self, text):
-        self.statusBar().showMessage(text, 8000)
+        self.activity.say(text)
 
     def turn(self, n):
         self.stack.setCurrentIndex(n)
@@ -671,6 +755,7 @@ class Window(QMainWindow):
         self.stack.currentWidget() is self.networks or self.turn(self.stack.currentIndex())
 
     def tick(self):
+        self.activity.refresh()
         if self.jobs.busy():
             self.networks.tick()
             if self.devices.job() and self.stack.currentWidget() is self.devices:
@@ -685,8 +770,9 @@ class Window(QMainWindow):
             def changed(job):
                 if job.done.is_set():
                     self.dirty = True
-                    work.on_gui(lambda: self.say(f"{job.scan.target}: {job.text}"))
             job = self.jobs.start(target, ports, changed)
+            self.activity.until = 0
+            self.activity.refresh()                       # at once, not at the next tick
             self.networks.tick()
             return job
         except net.Problem as e:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lineman"
-version = "0.1.0"
+version = "0.1.1"
 description = "Network scanner and toolkit you can ask questions. For Windows, Mac, and Linux."
 keywords = ["network", "scanner", "port-scanner", "subnet", "snmp", "lldp", "mcp"]
 readme = "README.md"

@@ -82,6 +82,7 @@ def test_a_scan_from_start_to_table(win, keep, host, monkeypatch, until):
     until(lambda: win.devices.scan_button.text() == "Scan")
     assert cell(win.devices.table, "gate-cam", 0).text() == "● Answered"
     assert cell(win.networks.table, "Cameras", 5).text() == "2"
+    assert cell(win.networks.table, "Cameras", 7).text() == "Done. 2 devices found."
     win.devices.find.setText("554 gate")
     assert sum(not win.devices.table.isRowHidden(r) for r in range(2)) == 1
 
@@ -134,3 +135,49 @@ def test_closing_stops_the_scans(qt, keep, host, monkeypatch, until):
     until(lambda: job.state == "running")
     w.close()
     assert job.done.wait(3) and job.state == "stopped"
+
+
+def test_the_status_bar_follows_a_scan_on_every_page(win, host, monkeypatch, until):
+    done = [False]
+    fake_scan(monkeypatch, host("10.1.20.5", A), host("10.1.20.6", B), hold=done)
+    a = win.activity
+    assert not a.bar.isVisible() and "Nothing is being scanned" in a.text.text()
+    win.networks.scan(["10.1.20.0/24"])
+    assert a.bar.isVisible() and "Scanning Cameras" in a.text.text() and a.button.text() == "Stop"   # with no wait
+    until(lambda: a.bar.value() == 50)
+    win.nav.setCurrentRow(4)
+    assert a.bar.isVisible()
+    done[0] = True
+    until(lambda: "Scan finished" in a.text.text())
+    assert "2 devices found" in a.text.text() and not a.bar.isVisible()
+    a.button.click()
+    assert win.stack.currentWidget() is win.devices and win.devices.table.rowCount() == 2
+
+
+def test_the_status_bar_counts_several_networks_and_stops_them(win, host, monkeypatch, until):
+    fake_scan(monkeypatch, host("10.1.20.5", A), hold=[False])
+    win.networks.scan(["10.1.20.0/24", "10.1.30.0/24"])
+    a = win.activity
+    assert "Scanning 2 networks, 0 done" in a.text.text() and a.button.text() == "Stop all"
+    until(lambda: all(j.state == "running" for j in win.jobs.all.values()))
+    a.button.click()
+    until(lambda: a.text.text().startswith("Stopped at"))
+
+
+def test_scan_selected_never_does_nothing_in_silence(win, keep, monkeypatch):
+    said, ran = [], []
+    monkeypatch.setattr(app, "warn", lambda parent, text: said.append(text))
+    monkeypatch.setattr(win, "scan", lambda c, p: ran.append(c))
+    win.networks.table.clearSelection()
+    win.networks.scan_some.click()
+    assert "Click a network" in said[0] and not ran
+    keep.remove_network("10.1.30.0/24")
+    win.networks.reload()
+    win.networks.scan_some.click()
+    assert ran == ["10.1.20.0/24"]
+
+
+def test_the_map_says_why_a_router_was_not_read_without_a_click(win, keep):
+    keep.save_gear("10.0.0.1", error="It didn't answer SNMP.")
+    win.nav.setCurrentRow(3)
+    assert win.map.about.text() == "It didn't answer SNMP."

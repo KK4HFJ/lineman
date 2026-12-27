@@ -116,7 +116,7 @@ class Agent:
                 break
         else:
             raise Problem(f"{ip} didn't answer SNMP with that community name. SNMP may be off, the name may be different, "
-                          "it may only answer certain computers, or it may use SNMP v3, which Lineman doesn't speak yet.")
+                          "it may only answer certain computers, or it may use SNMP v3, which Lineman doesn't speak yet. OpenWrt has no SNMP unless you add it.")
         got = dict(rows)
         self.system = {k: _text(got.get(o), 300) if k != "uptime" else got.get(o) or 0 for k, o in SYSTEM.items()}
 
