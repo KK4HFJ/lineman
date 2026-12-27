@@ -2,7 +2,6 @@
 import hmac
 import os
 import secrets
-import shutil
 import sys
 from pathlib import Path
 
@@ -27,8 +26,11 @@ def token():
 
 def helper():
     """The command that starts this helper, from this same install."""
-    found = shutil.which("lineman-mcp", path=str(Path(sys.executable).parent))
-    return [found] if found else [sys.executable, "-m", "lineman.mcpserver"]
+    here = Path(sys.executable).parent                    # not shutil.which: on Windows it tries the current folder first,
+    for name in ("lineman-mcp.exe", "lineman-mcp"):       # and then answers with a path that works only from there
+        if (here / name).is_file():
+            return [str(here / name)]
+    return [sys.executable, "-m", "lineman.mcpserver"]
 
 
 async def _stdio():

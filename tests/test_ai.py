@@ -105,3 +105,10 @@ def test_ping_text():
     from lineman import answers
     assert "answered 2 of 3" in answers.ping_text("x", "10.0.0.1", [1.0, None, 3.0])
     assert icmp._reply_seq(icmp._packet(7)) is None       # a request is not a reply
+
+
+def test_the_setup_path_is_full_wherever_lineman_was_started(tmp_path, monkeypatch):
+    (tmp_path / "lineman-mcp.exe").write_text("")
+    monkeypatch.setattr(mcpserver.sys, "executable", str(tmp_path / "python.exe"))
+    monkeypatch.chdir(tmp_path)
+    assert mcpserver.helper() == [str(tmp_path / "lineman-mcp.exe")]

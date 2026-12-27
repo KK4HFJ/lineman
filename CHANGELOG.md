@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- The setup text on the Claude page always has the full path. Started from its own folder on Windows, Lineman could give one that Claude desktop can't find.
+- README: how to connect Claude desktop and Claude Code step by step, and what to ask.
+
 ## 0.1.4
 
 - A log window on every page takes the place of the status bar. It shows scans, the tools, router readings, and what Claude asks for, as they happen, with the progress bar and Stop on top. Drag its edge to resize it, hide it, clear it, or save it.

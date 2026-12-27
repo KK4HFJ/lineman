@@ -59,17 +59,110 @@ MAC addresses stop at a router. Add your routers and switches on the **Map** pag
 
 It only reads, and never changes a setting. The community name is kept in your computer's own password store. SNMP v1 and v2c send it unencrypted, so use a read-only name and limit which computers may ask. SNMP v3 isn't supported yet.
 
-## Asking Claude
+## Connect Claude
 
-The **Claude** page shows what to paste for Claude desktop, Claude Code, or n8n. Then ask, for example:
+Claude reaches Lineman through a small helper program, `lineman-mcp`, which is installed with it. You tell Claude where the helper is, once.
 
-- What changed on my networks today?
+### Claude desktop
+
+1. **Copy your setup text.** In Lineman, open the **Claude** page, choose **Claude desktop**, and click **Copy**. It has the right path for your computer.
+2. **Open the config file.** In Claude desktop, go to **Settings**, **Developer**, **Edit Config**. A folder opens with `claude_desktop_config.json` in it. Make a copy of that file first, then open the original in a text editor such as Notepad.
+3. **Add Lineman.**
+
+   If the file is empty or has only `{}`, replace that with the text you copied:
+
+   ```json
+   {
+     "mcpServers": {
+       "lineman": {
+         "command": "C:\\dev\\lineman\\.venv\\Scripts\\lineman-mcp.exe"
+       }
+     }
+   }
+   ```
+
+   If it already has an `mcpServers` section, don't paste over it. Add only the `"lineman"` part inside that section, with a comma between it and the next one:
+
+   ```json
+   {
+     "mcpServers": {
+       "lineman": {
+         "command": "C:\\dev\\lineman\\.venv\\Scripts\\lineman-mcp.exe"
+       },
+       "another-server": {
+         "command": "it stays as it was"
+       }
+     }
+   }
+   ```
+
+   If the file has other settings but no `mcpServers`, add the `"mcpServers": { … }` part next to them, without the outermost braces of the text you copied, and again with a comma between. On Windows, every `\` in a path is written twice.
+4. **Save the file, and quit Claude desktop completely.** Closing its window isn't enough, because it keeps running. On Windows, right-click its icon by the clock and choose **Quit**. On a Mac, press Cmd+Q.
+5. **Start Claude desktop again.** It reads the file only when it starts.
+6. **Try it.** Ask: *Use Lineman to show its status.* It should list your networks.
+
+### Claude Code
+
+Run the command that the **Claude** page shows for Claude Code, once. On Windows it looks like this:
+
+    claude mcp add --scope user lineman -- "C:\dev\lineman\.venv\Scripts\lineman-mcp.exe"
+
+Then start a new Claude Code session.
+
+### If it doesn't work
+
+| What you see | What to do |
+|---|---|
+| "lineman couldn't start. Its command wasn't found." | The path in the config is wrong. Copy it again from the **Claude** page. It must be the full path. |
+| Claude desktop complains about the config file, or your other servers are gone too | There is a typing mistake in it, usually a missing or extra comma. Compare it with the copy you made. |
+| Claude says it has no Lineman | Quit Claude desktop completely, as in step 4, and start it again. |
+| Claude says a network isn't ticked | In Lineman, go to **Networks** and tick **Claude** next to it. No restart is needed. |
+
+Before you update Lineman on Windows, close its window, quit Claude desktop, and end any Claude Code sessions. Windows can't replace the helper while it is running.
+
+## Ask Claude about your network
+
+First, in Lineman:
+
+1. Scan the network once, so there is something to ask about.
+2. On the **Networks** page, tick **Claude** next to each network that Claude may scan. The tick is only a permission. It doesn't select the network or start a scan.
+
+Then ask in your own words. You don't need the names of any tools. If Claude doesn't think of Lineman by itself, say "use Lineman".
+
+**What is there**
+- What's on my network?
+- Which devices are Raspberry Pis?
+- What is 192.168.1.50, and what is it running?
 - Which subnet has the shipping label printer, and which switch port is it on?
-- Scan VLAN 20 and tell me if anything looks wrong.
-- Why can't I reach 10.1.20.5 on port 443?
-- Which devices still have Telnet open?
 
-**What it may do**
+**What changed**
+- What changed since the last scan?
+- Is there anything new on VLAN 20?
+- Which devices haven't answered lately?
+
+**What to look at**
+- Is anything on my network worth worrying about?
+- Which devices still have Telnet open?
+- Are any certificates about to expire?
+
+**What is wrong**
+- Why can't I reach 10.1.20.5 on port 443?
+- Is the internet down, or is it DNS?
+- Ping the router ten times. Is it losing packets?
+
+**Do something**
+- Scan VLAN 20 now.
+- Check every port on 192.168.1.50.
+- Call 192.168.1.50 "Workshop printer".
+- Wake up the backup server.
+
+**Good to know**
+- Most answers come from the last scan and send nothing to your network. Claude tells you how old the scan is. Ask for a new one when that matters.
+- "Didn't answer" isn't the same as "off". Phones and other Wi-Fi devices sleep and miss scans.
+- The kind of device is a guess, such as "likely a Raspberry Pi". Correct it by giving the device a name of your own.
+- The window can be closed. When it is open, its log shows what Claude asked for.
+
+### What Claude may do
 
 | | |
 |---|---|
