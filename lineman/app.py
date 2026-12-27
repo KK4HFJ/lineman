@@ -36,8 +36,33 @@ class Cell(QTableWidgetItem):
             return str(self.text()) < str(other.text())
 
 
+class Table(QTableWidget):
+    """One column can take the spare width and still be dragged. Qt's Stretch mode locks its divider."""
+    filler = None
+
+    def fill_with(self, column, least=100):
+        self.filler, self.least, self.extra, self.fitting = column, least, 0, False    # extra: what the user's dragging added
+        self.horizontalHeader().sectionResized.connect(self._resized)
+        self.fit()
+
+    def fit(self):
+        others = self.horizontalHeader().length() - self.columnWidth(self.filler)
+        self.fitting = True
+        self.setColumnWidth(self.filler, max(self.least, self.viewport().width() - others + self.extra))
+        self.fitting = False
+
+    def _resized(self, *_):
+        if not self.fitting:
+            self.extra = self.horizontalHeader().length() - self.viewport().width()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if self.filler is not None and ev.size().width() != ev.oldSize().width():
+            self.fit()
+
+
 def table(heads, widths):
-    t = QTableWidget(0, len(heads))
+    t = Table(0, len(heads))
     t.setHorizontalHeaderLabels(heads)
     t.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     t.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -297,10 +322,9 @@ class DevicesPage(QWidget):
         bar.addWidget(self.find, 1)
         bar.addWidget(save)
         self.table = table(self.HEADS, (98, 155, 100, 190, 205, 125, 125, 52, 80))
-        head = self.table.horizontalHeader()              # spare width goes to the ports, not to the last column
-        head.setSectionResizeMode(len(self.HEADS) - 1, QHeaderView.ResizeMode.Interactive)
-        head.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(len(self.HEADS) - 1, QHeaderView.ResizeMode.Interactive)
         self.table.setColumnWidth(len(self.HEADS) - 1, 105)
+        self.table.fill_with(4)                           # spare width goes to the ports, not to the last column
         self.table.sortByColumn(2, Qt.SortOrder.AscendingOrder)
         self.table.itemSelectionChanged.connect(self.tell)
         self.table.cellDoubleClicked.connect(lambda *_: self.rename())

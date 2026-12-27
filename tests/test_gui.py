@@ -2,7 +2,8 @@
 import time
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from lineman import app, net, scan, work
@@ -233,3 +234,34 @@ def test_the_map_says_why_a_router_was_not_read_without_a_click(win, keep):
     keep.save_gear("10.0.0.1", error="It didn't answer SNMP.")
     win.nav.setCurrentRow(3)
     assert win.map.about.text() == "It didn't answer SNMP."
+
+
+def drag(t, c, by):
+    h = t.horizontalHeader()
+    at = QPoint(h.sectionViewportPosition(c) + h.sectionSize(c) - 1, h.height() // 2)
+    QTest.mouseMove(h.viewport(), at)
+    QTest.mousePress(h.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
+    QTest.mouseMove(h.viewport(), at + QPoint(by, 0))
+    QTest.mouseRelease(h.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at + QPoint(by, 0))
+    QApplication.processEvents()
+
+
+@pytest.mark.parametrize("c", range(9))
+def test_every_divider_in_the_devices_list_can_be_dragged(qt, keep, c):
+    w = app.Window(keep)
+    t = w.devices.table
+    t.setParent(None)
+    t.resize(1400, 300)
+    t.show()
+    qt.processEvents()
+    before = [t.columnWidth(i) for i in range(9)]
+    assert sum(before) == t.viewport().width()
+    drag(t, c, -12)
+    before[c] -= 12
+    assert [t.columnWidth(i) for i in range(9)] == before
+    t.resize(1500, 300)                                   # the ports still take the change
+    qt.processEvents()
+    before[4] += 100
+    assert [t.columnWidth(i) for i in range(9)] == before
+    t.close()
+    w.close()

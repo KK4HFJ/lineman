@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Every column in the devices list can be made wider or narrower. The divider after **Open ports** was locked.
+
 ## 0.1.6
 
 First public release.
