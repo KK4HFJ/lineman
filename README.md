@@ -8,7 +8,7 @@ Lineman finds what is on your networks, remembers it, and tells you what changed
 
 ![The devices on one network, with one selected](docs/devices.png)
 
-> **Status:** version 0.1. The scanner is tested with real packets on Linux. The Windows and Mac parts are written but have not run on a real network yet.
+> **Status:** version 0.1. The scanner is tested with real packets on Linux. On Windows 11 the window and the tests run, but it has not scanned a real network yet. The Mac part is untested.
 
 ## Install
 

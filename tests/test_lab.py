@@ -98,7 +98,7 @@ def test_the_http_server(cli, net_lab):
         import sys, json, urllib.request, urllib.error
         r = urllib.request.Request("http://10.9.1.2:47331/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": "status", "arguments": {}}}).encode(), {"Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream", "Authorization": "Bearer " + sys.argv[1]})
+            "Accept": "application/json, text/event-stream", **({"Authorization": "Bearer " + sys.argv[1]} if sys.argv[1] else {})})
         try: print(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(r).read().decode())
         except urllib.error.HTTPError as e: print(e.code, e.read().decode())"""
     ask = lambda t: subprocess.run(["ip", "netns", "exec", "lm-web", sys.executable, "-c", code, t], capture_output=True, text=True)
@@ -108,6 +108,7 @@ def test_the_http_server(cli, net_lab):
             if "Connection refused" not in (r := ask("wrong")).stderr:
                 break
         assert r.stdout.startswith("401")
+        assert ask("").stdout.startswith("401")           # no token at all
         assert "2 saved networks" in (r := ask((cli.home / "token").read_text())).stdout, r
     finally:
         p.terminate()

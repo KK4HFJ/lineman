@@ -88,7 +88,7 @@ def test_calls_are_logged(desk):
 
 
 def test_http_needs_the_token(desk, monkeypatch, tmp_path):
-    httpx = pytest.importorskip("httpx")
+    import httpx2 as httpx
     monkeypatch.setattr(store, "HOME", tmp_path)
     app = mcpserver.web_app("192.168.1.9", desk)
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
