@@ -12,6 +12,20 @@ Lineman finds what is on your networks, remembers it, and tells you what changed
 
 ## Install
 
+Get the file for your computer from the [Releases page](https://github.com/KK4HFJ/lineman/releases). It includes everything, so you don't need Python, Nmap, or a packet driver.
+
+- **Windows 10 or 11:** `Lineman-…-Windows-Setup.exe`. It installs for you alone and doesn't need an administrator.
+- **Mac, macOS 14 or newer:** `Lineman-…-Mac-Apple-Silicon.dmg` for an M1 or newer, `Lineman-…-Mac-Intel.dmg` for an older Mac. Open it and drag Lineman to Applications.
+- **Linux and Raspberry Pi:** [run it from the source](#or-run-it-from-the-source).
+
+These files aren't signed yet, so the first start brings a warning. On Windows, choose **More info**, then **Run anyway**. On a Mac, try to open it once, then go to **System Settings**, **Privacy & Security**, and choose **Open Anyway**. A Mac may also ask whether Lineman may find devices on your local network. Without that, it finds nothing.
+
+Antivirus programs and company security software sometimes stop network scanners. On a work computer, ask your administrator first.
+
+Before you update on Windows, close Lineman, quit Claude desktop, and end any Claude Code sessions, or let Setup close them. Your networks and past scans are kept.
+
+## Or run it from the source
+
 Needs Python 3.10 or newer. Download this repository, extract it, and open a terminal in that folder.
 
 **Windows (PowerShell)**
@@ -26,7 +40,7 @@ Needs Python 3.10 or newer. Download this repository, extract it, and open a ter
     .venv/bin/pip install .
     .venv/bin/lineman
 
-On Debian, Ubuntu, or Raspberry Pi OS, `sudo apt install python3-venv libxcb-cursor0` first. It needs no administrator rights to run, and no Nmap or packet driver.
+On Debian, Ubuntu, or Raspberry Pi OS, `sudo apt install python3-venv libxcb-cursor0` first. It needs no administrator rights to run.
 
 ## Using it
 
@@ -81,7 +95,7 @@ Lineman works with any AI app that supports [MCP](https://modelcontextprotocol.i
    {
      "mcpServers": {
        "lineman": {
-         "command": "C:\\dev\\lineman\\.venv\\Scripts\\lineman-mcp.exe"
+         "command": "C:\\Users\\you\\AppData\\Local\\Programs\\Lineman\\lineman-mcp.exe"
        }
      }
    }
@@ -93,7 +107,7 @@ Lineman works with any AI app that supports [MCP](https://modelcontextprotocol.i
    {
      "mcpServers": {
        "lineman": {
-         "command": "C:\\dev\\lineman\\.venv\\Scripts\\lineman-mcp.exe"
+         "command": "C:\\Users\\you\\AppData\\Local\\Programs\\Lineman\\lineman-mcp.exe"
        },
        "another-server": {
          "command": "it stays as it was"
@@ -111,13 +125,13 @@ Lineman works with any AI app that supports [MCP](https://modelcontextprotocol.i
 
 Run the command that the **AI** page shows for Claude Code, once. On Windows it looks like this:
 
-    claude mcp add --scope user lineman -- "C:\dev\lineman\.venv\Scripts\lineman-mcp.exe"
+    claude mcp add --scope user lineman -- "C:\Users\you\AppData\Local\Programs\Lineman\lineman-mcp.exe"
 
 Then start a new Claude Code session.
 
 ### Ollama
 
-If you have [Ollama](https://ollama.com) and a model that can use tools, nothing needs setting up:
+If you have [Ollama](https://ollama.com) and a model that can use tools, nothing needs setting up. On the **AI** page, choose **Ollama**, click **Copy**, and paste the command in PowerShell or a terminal. It looks like this, with the full path in front:
 
     lineman-cli ask "What is on my network?"
     lineman-cli ask "Which devices have a web page?" --model qwen3.5:4b
@@ -135,7 +149,7 @@ Which model matters. On a laptop with an 8 GB graphics card, `qwen3.5:4b` got it
 
 | What you see | What to do |
 |---|---|
-| "lineman couldn't start. Its command wasn't found." | The path in the config is wrong. Copy it again from the **AI** page. It must be the full path. |
+| "lineman couldn't start. Its command wasn't found." | The path in the config is wrong. Copy it again from the **AI** page. It must be the full path. If you changed from the source to the installer, the path is new. |
 | Claude desktop complains about the config file, or your other servers are gone too | There is a typing mistake in it, usually a missing or extra comma. Compare it with the copy you made. |
 | Claude says it has no Lineman | Quit Claude desktop completely, as in step 4, and start it again. |
 | Claude says a network isn't ticked | In Lineman, go to **Networks** and tick **AI** next to it. No restart is needed. |
@@ -199,7 +213,7 @@ Its calls are listed on the **AI** page and kept in `~/.lineman/ai-log.jsonl`. W
 
 ## Without a window
 
-For a server or a Raspberry Pi: `lineman-cli --help`. For example:
+For a server or a Raspberry Pi, run it from the source and use `.venv/bin/lineman-cli`. The installers bring it too, next to Lineman itself. `lineman-cli --help` lists everything. For example:
 
     lineman-cli import networks.csv
     lineman-cli scan "VLAN 20"

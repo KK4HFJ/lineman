@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.8
+
+- Installers for Windows and Mac. You don't need Python anymore. On Linux and Raspberry Pi, run it from the source as before.
+- The AI page shows full commands for `lineman-cli`, ready to paste, wherever Lineman is installed.
+- `lineman --check` tests an installation. It scans only the computer it's on.
+
+If you change from the source to the installer, copy the setup text from the AI page into your AI app again, because the path is new.
+
 ## 0.1.7
 
 - Every column in the devices list can be made wider or narrower. The divider after **Open ports** was locked.

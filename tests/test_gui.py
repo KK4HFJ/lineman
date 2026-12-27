@@ -265,3 +265,31 @@ def test_every_divider_in_the_devices_list_can_be_dragged(qt, keep, c):
     assert [t.columnWidth(i) for i in range(9)] == before
     t.close()
     w.close()
+
+
+def test_the_self_check_passes(qt, tmp_path):
+    from lineman import check, store
+    was = store.HOME
+    good, report = check.run(qt)
+    assert good, report
+    assert store.HOME == was
+
+
+def test_the_ai_page_gives_commands_that_can_be_pasted(win, monkeypatch):
+    from lineman import mcpserver
+    monkeypatch.setattr(mcpserver, "helper", lambda: ["/Applications/Lineman.app/Contents/MacOS/lineman-mcp"])
+    monkeypatch.setattr(mcpserver, "command_line", lambda: ["/Applications/Lineman.app/Contents/MacOS/lineman-cli"])
+    page = app.AiPage(win)
+    assert page.setups["Ollama (on this computer)"][1].startswith("/Applications/Lineman.app/Contents/MacOS/lineman-cli ask ")
+    monkeypatch.setattr(mcpserver, "command_line", lambda: [r"C:\Users\Pat Lee\AppData\Local\Programs\Lineman\lineman-cli.exe"])
+    monkeypatch.setattr(mcpserver.os, "name", "nt")
+    text = mcpserver.shell(mcpserver.command_line())
+    monkeypatch.undo()
+    assert text.startswith('& "C:') and text.endswith('lineman-cli.exe"')
+
+
+def test_the_ai_page_waits_until_a_mac_app_is_in_its_place(win, monkeypatch):
+    from lineman import mcpserver
+    monkeypatch.setattr(mcpserver, "helper", lambda: ["/private/var/folders/x/AppTranslocation/1/d/Lineman.app/Contents/MacOS/lineman-mcp"])
+    page = app.AiPage(win)
+    assert "Applications" in page.how.text() and not page.text.toPlainText()

@@ -24,13 +24,33 @@ def token():
     return path.read_text().strip()
 
 
+def _program(name, module):
+    here = Path(sys.executable).absolute().parent         # not shutil.which: on Windows it tries the current folder first,
+    for file in (name + ".exe", name):                    # and then answers with a path that works only from there
+        if (here / file).is_file():
+            return [str(here / file)]
+    return [sys.executable, "-m", module]
+
+
 def helper():
     """The command that starts this helper, from this same install."""
-    here = Path(sys.executable).parent                    # not shutil.which: on Windows it tries the current folder first,
-    for name in ("lineman-mcp.exe", "lineman-mcp"):       # and then answers with a path that works only from there
-        if (here / name).is_file():
-            return [str(here / name)]
-    return [sys.executable, "-m", "lineman.mcpserver"]
+    return _program("lineman-mcp", "lineman.mcpserver")
+
+
+def command_line():
+    """The same for lineman-cli."""
+    return _program("lineman-cli", "lineman.cli")
+
+
+def shell(cmd):
+    """A command as someone types it. On Windows that is PowerShell, which needs the & before a quoted program."""
+    text = " ".join(f'"{c}"' if " " in c or "\\" in c else c for c in cmd)
+    return "& " + text if text.startswith('"') and os.name == "nt" else text
+
+
+def passing(cmd):
+    """A Mac runs a program from a disk image, or a downloaded one that was never moved, at a path that soon stops working."""
+    return cmd[0].startswith("/Volumes/") or "/AppTranslocation/" in cmd[0]
 
 
 async def _stdio():

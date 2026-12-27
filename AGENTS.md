@@ -4,7 +4,7 @@ Lineman is a network scanner with a window, a command line, and an MCP server th
 
 ## Helping someone install it
 
-`README.md` has the commands. Give one step at a time if you can't run them yourself.
+`README.md` has the steps: an installer for Windows and Mac, the source for Linux. Give one step at a time if you can't run them yourself. `lineman --check FILE` tests an installation and writes a report.
 
 - Ask before you install system packages or change a config file. In Claude desktop's config, add only the `lineman` entry.
 - Never ask for an SNMP community name or the HTTP token, and never print one.
@@ -28,6 +28,7 @@ Lineman is a network scanner with a window, a command line, and an MCP server th
 | `tools.py`, `answers.py` | DNS, RDAP, wake, diagnose; every sentence the user reads |
 | `mcptools.py`, `mcpserver.py`, `localai.py`, `cli.py` | The AI tools and their rules, the two ways to serve them, Ollama, the command line |
 | `app.py`, `mappage.py`, `toolpage.py`, `logpanel.py`, `work.py` | The window |
+| `check.py` | The self-check |
 
 Don't weaken these without the owner's yes:
 
@@ -37,5 +38,7 @@ Don't weaken these without the owner's yes:
 - Text from devices goes through `net.clean` before it is stored, and `store.sheet_safe` before it goes in a CSV.
 - Say "didn't answer", not "offline".
 - Nothing slow on the window's thread: use `work.run`.
+
+`packaging/` makes the installers, `.github/workflows/publish.yml` builds and tests them and attaches them to a published release.
 
 Tests: `python -m pytest tests`. As root on Linux with `snmpd` and `nftables`, `tests/lab.py` also builds a fake network and scans it with real packets. Use made-up names and addresses, never the owner's.

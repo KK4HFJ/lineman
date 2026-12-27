@@ -1,5 +1,6 @@
 """The Lineman window."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -585,20 +586,20 @@ class AiPage(QWidget):
     def __init__(self, win):
         super().__init__()
         self.store = win.store
-        cmd = mcpserver.helper()
+        cmd, cli = mcpserver.helper(), mcpserver.shell(mcpserver.command_line())
         entry = {"command": cmd[0], **({"args": cmd[1:]} if cmd[1:] else {})}
-        quoted = " ".join(f'"{c}"' if " " in c or "\\" in c else c for c in cmd)
+        quoted = mcpserver.shell(cmd).removeprefix("& ")
         self.setups = {
             "Claude desktop": ("In Claude desktop, open Settings, Developer, Edit Config. Add the lineman entry inside mcpServers, next to any that are there. "
                                "Then quit Claude desktop fully and start it again.", json.dumps({"mcpServers": {"lineman": entry}}, indent=2)),
             "Claude Code": ("Run this once in a terminal:", f"claude mcp add --scope user lineman -- {quoted}"),
             "Ollama (on this computer)": ("Ask a model that runs here, with nothing sent to a company. It needs a model that can use tools. "
-                                          "In a terminal, in Lineman's folder:",
-                                          f'{Path(cmd[0]).with_name("lineman-cli")} ask "What is on my network?"'),
+                                          f"In {'PowerShell' if sys.platform == 'win32' else 'a terminal'}:",
+                                          f'{cli} ask "What is on my network?"'),
             "Another app": ("Any app that supports MCP can start this program. Most use the same form as Claude desktop:", json.dumps({"mcpServers": {"lineman": entry}}, indent=2)),
             "n8n": ("Start the server on the computer that can reach your networks. In n8n, add an MCP Client Tool with this address, HTTP Streamable, and Bearer Auth. "
                     "The token is the text in the file below. Traffic isn't encrypted, so keep it to a trusted network or a tunnel.",
-                    f"lineman-cli serve --address <this computer's address>\n\nAddress:  http://<this computer's address>:{mcpserver.PORT}/mcp\n"
+                    f"{cli} serve --address <this computer's address>\n\nAddress:  http://<this computer's address>:{mcpserver.PORT}/mcp\n"
                     f"Token:    in {store.HOME / 'token'}, made on the first start"),
         }
         self.pick = QComboBox()
@@ -628,6 +629,9 @@ class AiPage(QWidget):
         box.addSpacing(8)
         box.addWidget(QLabel("What the AI asked for lately"))
         box.addWidget(self.log, 1)
+        if mcpserver.passing(cmd):
+            move = "First drag Lineman to the Applications folder and start it from there. Until then, its path keeps changing and an AI app can't find it."
+            self.setups = {name: (move, "") for name in self.setups}
         self.show_setup(self.pick.currentText())
 
     def show_setup(self, name):
@@ -780,6 +784,14 @@ def main():
     app.setApplicationName("Lineman")
     app.setDesktopFileName("lineman")
     work.start()
+    if "--check" in sys.argv[1:]:
+        from . import check
+        good, report = check.run(app)
+        if where := sys.argv[sys.argv.index("--check") + 1:]:
+            Path(where[0]).write_text(report + "\n", "utf-8")
+        else:
+            (QMessageBox.information if good else QMessageBox.warning)(None, "Lineman check", report)
+        os._exit(0 if good else 1)                        # threads of the check may still be waiting
     w = Window()
     w.show()
     sys.exit(app.exec())
