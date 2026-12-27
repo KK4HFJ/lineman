@@ -35,7 +35,7 @@ def main(argv=None):
     add("dns", "Look up a DNS record", ("name", {}), ("type", {"nargs": "?", "default": "A"}))
     add("whois", "Who owns a domain or address", ("what", {}))
     add("subnet", "Subnet calculator", ("network", {}))
-    add("ask", "Ask a question of a model on this computer, through Ollama", ("question", {}), ("--model", {"default": "", "help": "default: the first that can use tools"}),
+    add("ask", "Ask a question of a model on this computer, through Ollama", ("question", {}), ("--model", {"default": "", "help": "default: the best guess for an 8 GB graphics card"}),
         ("--live", {"action": "store_true", "help": "let it use every tool, such as ping and scan; without this it only reads past scans"}),
         ("--ollama", {"default": localai.URL, "help": "its address"}))
     add("serve", "Offer the tools to n8n over HTTP", ("--address", {"default": "127.0.0.1"}), ("--port", {"type": int, "default": mcpserver.PORT}))

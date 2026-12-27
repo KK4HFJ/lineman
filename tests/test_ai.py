@@ -125,12 +125,12 @@ def ollama():
         plan, seen = [], []
 
         def do_GET(self):
-            self.answer({"models": [{"name": "tiny"}, {"name": "handy"}]})
+            self.answer({"models": [{"name": "big", "size": 6.1e9}, {"name": "tiny", "size": 1e9}, {"name": "small", "size": 1.9e9}, {"name": "handy", "size": 3.1e9}]})
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/api/show":
-                return self.answer({"capabilities": ["completion"] + ["tools"] * (body["model"] == "handy")})
+                return self.answer({"capabilities": ["completion"] + ["tools"] * (body["model"] != "tiny")})
             self.seen.append(body)
             calls = self.plan.pop(0) if self.plan else None
             self.answer({"message": {"role": "assistant", "content": "" if calls else "Two cameras.",
@@ -158,7 +158,7 @@ def test_a_local_model_reads_past_scans_and_nothing_else(desk, ollama, scanned, 
     ollama.plan = [[("devices", {"search": "cameras"})], [("scan", {"network": "all"}), ("wake", {"device": "gate-cam"})]]
     steps = []
     assert localai.ask(desk, "How many cameras?", url=ollama.url, step=steps.append) == "Two cameras."
-    assert steps[:2] == ["Using handy", "devices(search=cameras)"]                # the first model that can use tools
+    assert steps[:2] == ["Using handy", "devices(search=cameras)"]                # the largest that fits
     assert {t["function"]["name"] for t in ollama.seen[0]["tools"]} == set(localai.STORED)
     told = [m["content"] for m in ollama.seen[-1]["messages"] if m["role"] == "tool"]
     assert "gate-cam" in told[0] and all("There is no tool called" in x for x in told[1:])
@@ -176,6 +176,11 @@ def test_a_model_that_goes_in_circles_is_stopped(desk, ollama):
     ollama.plan = [[("status", {})]] * 50
     assert "without reaching an answer" in localai.ask(desk, "?", "handy", ollama.url)
     assert len(ollama.seen) == localai.ROUNDS
+
+
+def test_the_model_that_fits_comes_first(ollama):
+    from lineman import localai
+    assert localai.models(ollama.url) == ["handy", "small", "big"]
 
 
 def test_no_ollama_is_said_plainly(desk):

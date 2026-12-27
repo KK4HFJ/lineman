@@ -148,6 +148,8 @@ class Desk:
         g = self.store.gear()
         out.append(("Routers and switches it can read: " + ", ".join(f"{x['name']} ({x['ip']})" + (" - last reading failed" if x["error"] else "") for x in g) + ".")
                    if g else "No routers or switches are set up for reading yet.")
+        if any(n["scanned"] for n in rows):
+            out.append("To list the devices that were found, call devices. That needs no new scan.")
         return "\n".join(out)
 
     def do_devices(self, network=None, search=None):

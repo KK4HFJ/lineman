@@ -8,6 +8,7 @@ from .net import Problem, clean
 
 URL = "http://127.0.0.1:11434"
 STORED = ("status", "devices", "device", "what_changed", "subnet_calculator")      # these send nothing to the network and change nothing
+FITS = 5e9
 ROUNDS = 8                                                # tool calls in a row before we stop a model that goes around in circles
 
 
@@ -24,9 +25,11 @@ def _post(url, path, body=None, timeout=600):
 
 
 def models(url=URL):
-    """The installed models that can use tools."""
-    names = [m["name"] for m in _post(url, "/api/tags", timeout=10).get("models", [])]
-    return [n for n in names if "tools" in _post(url, "/api/show", {"model": n}, 30).get("capabilities", [])]
+    """The installed models that can use tools, the likeliest to do well first: the largest that leaves an 8 GB card
+    room to think, then larger ones, which may run slowly."""
+    able = [(m.get("size", 0), m["name"]) for m in _post(url, "/api/tags", timeout=10).get("models", [])
+            if "tools" in _post(url, "/api/show", {"model": m["name"]}, 30).get("capabilities", [])]
+    return [n for size, n in sorted(able, key=lambda x: (x[0] > FITS, -x[0] if x[0] <= FITS else x[0]))]
 
 
 def ask(desk, question, model="", url=URL, live=False, step=lambda text: None, context=8192):
@@ -35,13 +38,14 @@ def ask(desk, question, model="", url=URL, live=False, step=lambda text: None, c
     if not model:
         able = models(url)
         if not able:
-            raise Problem("None of the installed Ollama models can use tools. Get one that can, such as: ollama pull qwen3:8b")
+            raise Problem("None of the installed Ollama models can use tools. Get one that can, such as: ollama pull qwen3.5:4b")
         model = able[0]
         step(f"Using {model}")
     tools = [{"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}} for t in TOOLS
              if live or t.name in STORED]
     allowed = {t["function"]["name"] for t in tools}
-    talk = [{"role": "system", "content": HELP + " Always get the facts from the tools. Never make up a device, address, or port."},
+    talk = [{"role": "system", "content": HELP + " Always get the facts from the tools, and call devices to learn what is on a network. "
+             "Never make up a device, address, port, or reason. Results are from a past scan, so say how old it is."},
             {"role": "user", "content": question}]
     for _ in range(ROUNDS):
         said = _post(url, "/api/chat", {"model": model, "messages": talk, "tools": tools, "stream": False, "options": {"num_ctx": context}})["message"]

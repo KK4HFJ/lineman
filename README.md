@@ -66,7 +66,7 @@ Lineman works with any AI app that supports [MCP](https://modelcontextprotocol.i
 | | |
 |---|---|
 | [Claude desktop](#claude-desktop), [Claude Code](#claude-code) | Tested |
-| [Ollama](#ollama), a model on your own computer | Built in, no MCP app needed |
+| [Ollama](#ollama), a model on your own computer | Tested. Built in, no MCP app needed |
 | [Another MCP app, or n8n](#another-app) | Should work. Please say how it went |
 
 ### Claude desktop
@@ -122,7 +122,9 @@ If you have [Ollama](https://ollama.com) and a model that can use tools, nothing
     lineman-cli ask "What is on my network?"
     lineman-cli ask "Which devices have a web page?" --model qwen3.5:4b
 
-Your scan results stay on your computer. The model only reads past scans, unless you add `--live`, which lets it use every tool, such as ping and scan. It prints each tool it calls. Small models make mistakes, so check its answer against what Lineman shows.
+Your scan results stay on your computer. The model only reads past scans, unless you add `--live`, which lets it use every tool, such as ping and scan. It prints each tool it calls.
+
+Which model matters. On a laptop with an 8 GB graphics card, `qwen3.5:4b` got its facts right in 6 to 22 seconds, with small slips in the wording. `qwen3.5:9b` did too, more slowly. `llama3.2:3b` gave a wrong answer. Without `--model`, Lineman picks the largest installed one that fits such a card. Check what a small model says against what Lineman shows.
 
 ### Another app
 
