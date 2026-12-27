@@ -66,7 +66,7 @@ def test_first_start_adds_this_network_unticked(qt, keep, monkeypatch):
     assert keep.networks() == []                          # it doesn't come back
 
 
-def test_the_claude_tick_is_saved(win, keep):
+def test_the_ai_tick_is_saved(win, keep):
     cell(win.networks.table, "Cameras", 0).setCheckState(Qt.CheckState.Checked)
     assert [n["ai_ok"] for n in keep.networks()] == [True, False]
 
@@ -99,7 +99,7 @@ def test_a_selection_survives_a_refresh_and_shows_details(win, scanned, host):
     assert [h["name"] for h in win.devices.picked()] == ["gate-cam"]
 
 
-def test_a_scan_by_claude_shows_up(win, scanned, host, until):
+def test_a_scan_by_an_ai_shows_up(win, scanned, host, until):
     win.show_devices("10.1.30.0/24")
     scanned("10.1.30.0/24", [host("10.1.30.9", A, "desk-phone")])
     until(lambda: win.devices.table.rowCount() == 1)
@@ -191,12 +191,12 @@ def test_a_community_name_never_reaches_the_log(win, monkeypatch, until):
     assert "SNMP: started for 10.0.0.1" in win.panel.text.toPlainText() and "hush" not in win.panel.text.toPlainText()
 
 
-def test_what_claude_asks_for_is_logged_once(win, keep, until):
+def test_what_an_ai_asks_for_is_logged_once(win, keep, until):
     from lineman.mcptools import Desk
     Desk(keep).call("devices", {"search": "printer"}, "claude-code")
-    until(lambda: "Claude asked for devices (search=printer)" in win.panel.text.toPlainText())
+    until(lambda: "Claude Code asked for devices (search=printer)" in win.panel.text.toPlainText())
     win.tick()
-    assert win.panel.text.toPlainText().count("Claude asked") == 1
+    assert win.panel.text.toPlainText().count("Claude Code asked") == 1
 
 
 def test_a_hidden_log_shows_its_newest_line_and_stays_hidden(win, keep):

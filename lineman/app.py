@@ -73,7 +73,7 @@ class NetworkBox(QDialog):
             self.boxes[k] = w = QLineEdit(n[k], placeholderText=hint)
             form.addRow(label, w)
         self.boxes["cidr"].setEnabled(not n["cidr"])
-        self.ai = QCheckBox("Claude may scan it")
+        self.ai = QCheckBox("AI may scan it")
         self.ai.setChecked(n["ai_ok"])
         form.addRow("", self.ai)
         ok = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -87,13 +87,13 @@ class NetworkBox(QDialog):
 
 
 class NetworksPage(QWidget):
-    HEADS = ("Claude", "Name", "VLAN", "Network", "Group", "Devices", "Last scan", "Progress", "Note")
+    HEADS = ("AI", "Name", "VLAN", "Network", "Group", "Devices", "Last scan", "Progress", "Note")
 
     def __init__(self, win):
         super().__init__()
         self.win, self.store, self.filling = win, win.store, False
         self.table = table(self.HEADS, (62, 170, 60, 140, 130, 70, 120, 230, 120))
-        self.table.horizontalHeaderItem(0).setToolTip("Ticked: Claude may scan this network when you ask it to")
+        self.table.horizontalHeaderItem(0).setToolTip("Ticked: the AI you connect may scan this network when you ask it to")
         self.table.sortByColumn(4, Qt.SortOrder.AscendingOrder)
         self.table.itemChanged.connect(self.ticked)
         self.table.cellDoubleClicked.connect(lambda r, c: c and self.win.show_devices(self.cidr(r)))
@@ -115,7 +115,7 @@ class NetworksPage(QWidget):
         bar.addWidget(QLabel("Ports"))
         for w in (self.ports, self.scan_some, self.scan_all, self.stop):
             bar.addWidget(w)
-        self.hint = QLabel("Tick Claude to let it scan a network when you ask. Double-click a network to see its devices. "
+        self.hint = QLabel("Tick AI to let a connected AI scan a network when you ask. Double-click a network to see its devices. "
                            "Right-click for more.")
         box = QVBoxLayout(self)
         box.addLayout(bar)
@@ -181,7 +181,7 @@ class NetworksPage(QWidget):
         if some:
             self.scan(some)
         else:
-            warn(self, "Click a network's name to select it first. Ctrl+click picks several. The Claude tick only lets Claude scan it; it doesn't select it." if rows else "Add a network first.")
+            warn(self, "Click a network's name to select it first. Ctrl+click picks several. The AI tick only lets an AI scan it; it doesn't select it." if rows else "Add a network first.")
 
     def scan(self, cidrs):
         for c in cidrs:
@@ -252,8 +252,8 @@ class NetworksPage(QWidget):
             m.addAction("Show devices", lambda: self.win.show_devices(some[0]))
             m.addAction("Edit…", lambda: self.edit(next(n for n in self.store.networks() if n["cidr"] == some[0])))
         m.addSeparator()
-        m.addAction("Let Claude scan", lambda: self.allow(some, True))
-        m.addAction("Don't let Claude scan", lambda: self.allow(some, False))
+        m.addAction("Let AI scan", lambda: self.allow(some, True))
+        m.addAction("Don't let AI scan", lambda: self.allow(some, False))
         m.addSeparator()
         m.addAction("Remove from the list", lambda: self.drop(some))
         m.exec(self.table.viewport().mapToGlobal(pos))
@@ -557,7 +557,7 @@ class ChangesPage(QWidget):
         self.text.setPlainText("\n\n".join(parts) or "Add a network and scan it twice. Changes show up here.")
 
 
-class ClaudePage(QWidget):
+class AiPage(QWidget):
     def __init__(self, win):
         super().__init__()
         self.store = win.store
@@ -568,6 +568,10 @@ class ClaudePage(QWidget):
             "Claude desktop": ("In Claude desktop, open Settings, Developer, Edit Config. Add the lineman entry inside mcpServers, next to any that are there. "
                                "Then quit Claude desktop fully and start it again.", json.dumps({"mcpServers": {"lineman": entry}}, indent=2)),
             "Claude Code": ("Run this once in a terminal:", f"claude mcp add --scope user lineman -- {quoted}"),
+            "Ollama (on this computer)": ("Ask a model that runs here, with nothing sent to a company. It needs a model that can use tools. "
+                                          "In a terminal, in Lineman's folder:",
+                                          f'{Path(cmd[0]).with_name("lineman-cli")} ask "What is on my network?"'),
+            "Another app": ("Any app that supports MCP can start this program. Most use the same form as Claude desktop:", json.dumps({"mcpServers": {"lineman": entry}}, indent=2)),
             "n8n": ("Start the server on the computer that can reach your networks. In n8n, add an MCP Client Tool with this address, HTTP Streamable, and Bearer Auth. "
                     "The token is the text in the file below. Traffic isn't encrypted, so keep it to a trusted network or a tunnel.",
                     f"lineman-cli serve --address <this computer's address>\n\nAddress:  http://<this computer's address>:{mcpserver.PORT}/mcp\n"
@@ -580,10 +584,10 @@ class ClaudePage(QWidget):
         self.text.setMaximumHeight(170)
         copy = QPushButton("Copy")
         copy.clicked.connect(lambda: (QGuiApplication.clipboard().setText(self.text.toPlainText()), win.say("Copied.")))
-        intro = QLabel("Connect Claude, then ask in plain words: “What changed on my networks today?”, “Which subnet has the label printer?”, "
+        intro = QLabel("Connect an AI that supports MCP, such as Claude, then ask in plain words: “What changed on my networks today?”, “Which subnet has the label printer?”, "
                        "“Scan VLAN 20”, “Why can't I reach 10.1.20.5?”\n\n"
-                       "Claude can look at past results at any time, open window or not. It scans only the networks you tick on the Networks page, "
-                       "and it can't add or tick one itself.", wordWrap=True)
+                       "It can look at past results at any time, open window or not. It scans only the networks you tick on the Networks page, "
+                       "and it can't add or tick one itself. Whatever it reads goes to the company that runs it, unless it runs on your own computer.", wordWrap=True)
         self.log = QPlainTextEdit(readOnly=True)
         self.log.setPlaceholderText("Nothing yet.")
         row = QHBoxLayout()
@@ -598,7 +602,7 @@ class ClaudePage(QWidget):
         box.addWidget(self.how)
         box.addWidget(self.text)
         box.addSpacing(8)
-        box.addWidget(QLabel("What Claude asked for lately"))
+        box.addWidget(QLabel("What the AI asked for lately"))
         box.addWidget(self.log, 1)
         self.show_setup(self.pick.currentText())
 
@@ -617,7 +621,7 @@ class ClaudePage(QWidget):
         out = []
         for line in reversed(lines):
             if got := ai_line(line):
-                out.append(f"{got[0][:16].replace('T', ' ')}  {got[1]}")
+                out.append(f"{got[0][:16].replace('T', ' ')}  {got[1]}: {got[2]}")
         self.log.setPlainText("\n".join(out))
 
 
@@ -627,7 +631,7 @@ class Window(QMainWindow):
         self.store = keep or store.Store()
         self.jobs = Jobs(self.store, "window")
         if not self.store.networks() and not self.store.pref("started"):
-            for n in net.local_networks()[:4]:            # a first network to try. It is not ticked for Claude
+            for n in net.local_networks()[:4]:            # a first network to try. It is not ticked for the AI
                 self.store.save_network(str(net.scan_size(n)), name="This computer's network")
         self.store.pref("started", True)
         self.setWindowTitle("Lineman")
@@ -638,9 +642,9 @@ class Window(QMainWindow):
         self.nav.setSpacing(2)
         self.nav.setFrameShape(QListWidget.Shape.NoFrame)
         self.networks, self.devices, self.changes = NetworksPage(self), DevicesPage(self), ChangesPage(self)
-        self.map, self.tools, self.claude = MapPage(self.store, self.say), ToolPage(self.say), ClaudePage(self)
+        self.map, self.tools, self.ai = MapPage(self.store, self.say), ToolPage(self.say), AiPage(self)
         self.pages = [("Networks", self.networks), ("Devices", self.devices), ("What changed", self.changes), ("Map", self.map),
-                      ("Tools", self.tools), ("Claude", self.claude)]
+                      ("Tools", self.tools), ("AI", self.ai)]
         for n, (title, page) in enumerate(self.pages):
             self.nav.addItem(title)
             self.nav.item(n).setSizeHint(QSize(0, 34))
@@ -695,7 +699,7 @@ class Window(QMainWindow):
             if self.devices.job() and self.stack.currentWidget() is self.devices:
                 self.devices.reload()
         newest = self.store.newest()
-        if newest != self.newest or self.dirty:           # ours just finished, or Claude ran one
+        if newest != self.newest or self.dirty:           # ours just finished, or an AI ran one
             self.newest, self.dirty = newest, False
             self.reload()
 

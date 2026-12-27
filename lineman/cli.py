@@ -3,7 +3,7 @@ import argparse
 import getpass
 import sys
 
-from . import __version__, answers, gear, mcpserver, net, store
+from . import __version__, answers, gear, localai, mcpserver, net, store
 from .jobs import Jobs
 from .mcptools import Desk
 
@@ -25,8 +25,8 @@ def main(argv=None):
     add("networks", "List the saved networks")
     add("add", "Save a network", ("network", {}), ("--name", {"default": ""}), ("--vlan", {"default": ""}), ("--group", {"default": ""}))
     add("import", "Add networks from a CSV or text file", ("file", {}))
-    add("allow", "Let Claude scan a saved network", network)
-    add("disallow", "Stop letting Claude scan it", network)
+    add("allow", "Let the connected AI scan a saved network", network)
+    add("disallow", "Stop letting the AI scan it", network)
     add("router", "Read a router or switch, and remember it (asks for its SNMP name)", ("address", {}))
     add("map", "How the routers and switches are connected")
     add("diagnose", "Why can't I reach it?", ("target", {"nargs": "?", "default": ""}), ("port", {"nargs": "?", "type": int}))
@@ -35,6 +35,9 @@ def main(argv=None):
     add("dns", "Look up a DNS record", ("name", {}), ("type", {"nargs": "?", "default": "A"}))
     add("whois", "Who owns a domain or address", ("what", {}))
     add("subnet", "Subnet calculator", ("network", {}))
+    add("ask", "Ask a question of a model on this computer, through Ollama", ("question", {}), ("--model", {"default": "", "help": "default: the first that can use tools"}),
+        ("--live", {"action": "store_true", "help": "let it use every tool, such as ping and scan; without this it only reads past scans"}),
+        ("--ollama", {"default": localai.URL, "help": "its address"}))
     add("serve", "Offer the tools to n8n over HTTP", ("--address", {"default": "127.0.0.1"}), ("--port", {"type": int, "default": mcpserver.PORT}))
     a = p.parse_args(argv)
     try:
@@ -76,13 +79,15 @@ def run(a):
             raise net.Problem("No saved network matches. Save it first with: lineman-cli add 192.168.1.0/24")
         for n in rows:
             keep.save_network(n["cidr"], ai_ok=a.do == "allow")
-            print(f"Claude may {'' if a.do == 'allow' else 'no longer '}scan {answers.network_title(n)}.")
+            print(f"The AI may {'' if a.do == 'allow' else 'no longer '}scan {answers.network_title(n)}.")
     elif a.do == "router":
         ip = net.resolve(a.address)
         name = getpass.getpass("Its SNMP community name (Enter for 'public'): ")
         if name:
             gear.remember(ip, name)
         print(answers.snmp_text(ip, gear.read(keep, ip)))
+    elif a.do == "ask":
+        print(localai.ask(desk, a.question, a.model, a.ollama, a.live, lambda text: print(f"  {text}", file=sys.stderr, flush=True)))
     elif a.do == "serve":
         print(f"MCP address: http://{a.address}:{a.port}/mcp\nSend the header: Authorization: Bearer <the text in {store.HOME / 'token'}>", flush=True)
         mcpserver.token()

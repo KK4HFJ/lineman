@@ -4,11 +4,11 @@
 
 **Network scanner and toolkit you can ask questions. For Windows, Mac, and Linux.**
 
-Lineman finds what is on your networks, remembers it, and tells you what changed. It keeps dozens of subnets and VLANs in one list, draws how your switches connect, and has the everyday tools next to each other. Connect Claude and ask in plain words.
+Lineman finds what is on your networks, remembers it, and tells you what changed. It keeps dozens of subnets and VLANs in one list, draws how your switches connect, and has the everyday tools next to each other. Connect an AI, such as Claude, and ask in plain words.
 
 ![The devices on one network, with one selected](docs/devices.png)
 
-> **Status:** version 0.1. The scanner is tested with real packets on Linux. It has scanned one small real network on Windows 11. The Mac part is untested.
+> **Status:** version 0.1. The scanner is tested with real packets on Linux. It has scanned one small real network on Windows 11. On a Mac, its tests pass on GitHub's machines, but no person has used it there yet. If you do, please open an issue and say how it went.
 
 ## Install
 
@@ -59,13 +59,19 @@ MAC addresses stop at a router. Add your routers and switches on the **Map** pag
 
 It only reads, and never changes a setting. The community name is kept in your computer's own password store. SNMP v1 and v2c send it unencrypted, so use a read-only name and limit which computers may ask. SNMP v3 isn't supported yet.
 
-## Connect Claude
+## Connect an AI
 
-Claude reaches Lineman through a small helper program, `lineman-mcp`, which is installed with it. You tell Claude where the helper is, once.
+Lineman works with any AI app that supports [MCP](https://modelcontextprotocol.io), an open standard for connecting tools. The app reaches Lineman through a small helper program, `lineman-mcp`, which is installed with it. You tell the app where the helper is, once.
+
+| | |
+|---|---|
+| [Claude desktop](#claude-desktop), [Claude Code](#claude-code) | Tested |
+| [Ollama](#ollama), a model on your own computer | Built in, no MCP app needed |
+| [Another MCP app, or n8n](#another-app) | Should work. Please say how it went |
 
 ### Claude desktop
 
-1. **Copy your setup text.** In Lineman, open the **Claude** page, choose **Claude desktop**, and click **Copy**. It has the right path for your computer.
+1. **Copy your setup text.** In Lineman, open the **AI** page, choose **Claude desktop**, and click **Copy**. It has the right path for your computer.
 2. **Open the config file.** In Claude desktop, go to **Settings**, **Developer**, **Edit Config**. A folder opens with `claude_desktop_config.json` in it. Make a copy of that file first, then open the original in a text editor such as Notepad.
 3. **Add Lineman.**
 
@@ -103,31 +109,45 @@ Claude reaches Lineman through a small helper program, `lineman-mcp`, which is i
 
 ### Claude Code
 
-Run the command that the **Claude** page shows for Claude Code, once. On Windows it looks like this:
+Run the command that the **AI** page shows for Claude Code, once. On Windows it looks like this:
 
     claude mcp add --scope user lineman -- "C:\dev\lineman\.venv\Scripts\lineman-mcp.exe"
 
 Then start a new Claude Code session.
 
+### Ollama
+
+If you have [Ollama](https://ollama.com) and a model that can use tools, nothing needs setting up:
+
+    lineman-cli ask "What is on my network?"
+    lineman-cli ask "Which devices have a web page?" --model qwen3.5:4b
+
+Your scan results stay on your computer. The model only reads past scans, unless you add `--live`, which lets it use every tool, such as ping and scan. It prints each tool it calls. Small models make mistakes, so check its answer against what Lineman shows.
+
+### Another app
+
+- **On the same computer:** set it to start `lineman-mcp`, with the full path that the **AI** page shows. Most apps use the same `mcpServers` form as Claude desktop.
+- **On another computer, or n8n:** run `lineman-cli serve` and connect to its address with the token. See [Without a window](#without-a-window).
+
 ### If it doesn't work
 
 | What you see | What to do |
 |---|---|
-| "lineman couldn't start. Its command wasn't found." | The path in the config is wrong. Copy it again from the **Claude** page. It must be the full path. |
+| "lineman couldn't start. Its command wasn't found." | The path in the config is wrong. Copy it again from the **AI** page. It must be the full path. |
 | Claude desktop complains about the config file, or your other servers are gone too | There is a typing mistake in it, usually a missing or extra comma. Compare it with the copy you made. |
 | Claude says it has no Lineman | Quit Claude desktop completely, as in step 4, and start it again. |
-| Claude says a network isn't ticked | In Lineman, go to **Networks** and tick **Claude** next to it. No restart is needed. |
+| Claude says a network isn't ticked | In Lineman, go to **Networks** and tick **AI** next to it. No restart is needed. |
 
 Before you update Lineman on Windows, close its window, quit Claude desktop, and end any Claude Code sessions. Windows can't replace the helper while it is running.
 
-## Ask Claude about your network
+## Ask about your network
 
 First, in Lineman:
 
 1. Scan the network once, so there is something to ask about.
-2. On the **Networks** page, tick **Claude** next to each network that Claude may scan. The tick is only a permission. It doesn't select the network or start a scan.
+2. On the **Networks** page, tick **AI** next to each network that the AI may scan. The tick is only a permission. It doesn't select the network or start a scan.
 
-Then ask in your own words. You don't need the names of any tools. If Claude doesn't think of Lineman by itself, say "use Lineman".
+Then ask in your own words. You don't need the names of any tools. If the AI doesn't think of Lineman by itself, say "use Lineman".
 
 **What is there**
 - What's on my network?
@@ -157,12 +177,12 @@ Then ask in your own words. You don't need the names of any tools. If Claude doe
 - Wake up the backup server.
 
 **Good to know**
-- Most answers come from the last scan and send nothing to your network. Claude tells you how old the scan is. Ask for a new one when that matters.
+- Most answers come from the last scan and send nothing to your network. The answer includes how old the scan is. Ask for a new one when that matters.
 - "Didn't answer" isn't the same as "off". Phones and other Wi-Fi devices sleep and miss scans.
 - The kind of device is a guess, such as "likely a Raspberry Pi". Correct it by giving the device a name of your own.
-- The window can be closed. When it is open, its log shows what Claude asked for.
+- The window can be closed. When it is open, its log shows what the AI asked for.
 
-### What Claude may do
+### What the AI may do
 
 | | |
 |---|---|
@@ -173,7 +193,7 @@ Then ask in your own words. You don't need the names of any tools. If Claude doe
 | Add a network, tick one, or see a community name | Never |
 | Name a device or add a note | Yes |
 
-Claude's calls are listed on the Claude page and kept in `~/.lineman/ai-log.jsonl`. With Claude, your device names, addresses, and scan results go to Anthropic as part of the chat. Check your employer's rules first if these are work networks.
+Its calls are listed on the **AI** page and kept in `~/.lineman/ai-log.jsonl`. Whatever the AI reads, such as device names, addresses, and scan results, goes to the company that runs it. With Claude, that is Anthropic. With Ollama, it stays on your computer. Check your employer's rules first if these are work networks.
 
 ## Without a window
 

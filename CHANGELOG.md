@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+First public release.
+
+- Lineman works with any AI app that supports MCP, so the page, the tick box, and the log now say "AI" instead of "Claude". The log names the app that asked.
+- `lineman-cli ask` puts a question to a model on your own computer, through Ollama. It only reads past scans, unless you add `--live`.
+
 ## 0.1.5
 
 - The setup text on the Claude page always has the full path. Started from its own folder on Windows, Lineman could give one that Claude desktop can't find.

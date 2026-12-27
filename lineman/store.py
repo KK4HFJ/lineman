@@ -100,7 +100,7 @@ class Store:
 
     def import_networks(self, text):
         """Networks from CSV with headings, or from pasted lines such as '10.1.20.0/24 VLAN 20 Cameras'.
-        Returns (added, updated, [lines not understood]). The Claude ticks are never imported."""
+        Returns (added, updated, [lines not understood]). The AI ticks are never imported."""
         lines = [x for x in text.lstrip("\ufeff").splitlines() if x.strip() and not x.lstrip().startswith("#")]
         added = updated = 0
         bad, head = [], None
@@ -162,7 +162,7 @@ class Store:
                 or [n for n in rows if low in f"{n['name']} {n['note']} {n['grp']}".lower()])
 
     def allowed(self, ips):
-        """The addresses among these that are not in a network ticked for Claude."""
+        """The addresses among these that are not in a network ticked for the AI."""
         ok = [ipaddress.IPv4Network(n["cidr"]) for n in self.networks() if n["ai_ok"]]
         return [ip for ip in ips if not any(ip in n for n in ok)]
 
@@ -288,6 +288,8 @@ class Store:
         Each has `target`."""
         low, out, have = text.strip().lower(), [], set()
         mac = re.sub(r"[^0-9a-f]", "", low)
+        # "Raspberry Pis" and "cameras" mean the same as one of them. Each word must fit
+        single = [w[:-1] if w.endswith("s") and len(w) > 2 and not w.endswith("ss") else w for w in low.split()]
         port = int(low) if low.isdigit() and int(low) < 65536 else None
         targets = {s["target"]: s["id"] for s in reversed(self.scans(limit=10_000))}
         for target in targets:
@@ -296,7 +298,7 @@ class Store:
                                   *(f"{r['service']} {r.get('title', '')} {r.get('banner', '')} {r.get('server', '')}"
                                     for r in h["ports"].values())]).lower()
                 hit = (port in h["ports"] if port else
-                       not low or low == h["ip"] or low in words or
+                       not low or low == h["ip"] or low in words or (low.isascii() and not low.replace(".", "").isdigit() and all(w in words for w in single)) or
                        (len(mac) >= 6 and mac in h["mac"].replace(":", "").lower()))
                 if hit and (h["key"], h["ip"]) not in have:
                     have.add((h["key"], h["ip"]))

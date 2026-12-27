@@ -112,3 +112,80 @@ def test_the_setup_path_is_full_wherever_lineman_was_started(tmp_path, monkeypat
     monkeypatch.setattr(mcpserver.sys, "executable", str(tmp_path / "python.exe"))
     monkeypatch.chdir(tmp_path)
     assert mcpserver.helper() == [str(tmp_path / "lineman-mcp.exe")]
+
+
+# -- a model of paper
+@pytest.fixture
+def ollama():
+    """Answers like Ollama: first with the calls it is given, then with words. `seen` holds what it was sent."""
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        plan, seen = [], []
+
+        def do_GET(self):
+            self.answer({"models": [{"name": "tiny"}, {"name": "handy"}]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/api/show":
+                return self.answer({"capabilities": ["completion"] + ["tools"] * (body["model"] == "handy")})
+            self.seen.append(body)
+            calls = self.plan.pop(0) if self.plan else None
+            self.answer({"message": {"role": "assistant", "content": "" if calls else "Two cameras.",
+                                     **({"tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]} if calls else {})}})
+
+        def answer(self, d):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(d).encode())
+
+        def log_message(self, *a):
+            pass
+    H.plan, H.seen = [], []
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    H.url = f"http://127.0.0.1:{s.server_port}"
+    yield H
+    s.shutdown()
+
+
+def test_a_local_model_reads_past_scans_and_nothing_else(desk, ollama, scanned, host):
+    from lineman import localai
+    scanned("10.1.20.0/24", [{**host("10.1.20.5", A, "gate-cam", [554]), "kind": "Camera"}])
+    desk.store.save_network("10.1.20.0/24", ai_ok=True)
+    ollama.plan = [[("devices", {"search": "cameras"})], [("scan", {"network": "all"}), ("wake", {"device": "gate-cam"})]]
+    steps = []
+    assert localai.ask(desk, "How many cameras?", url=ollama.url, step=steps.append) == "Two cameras."
+    assert steps[:2] == ["Using handy", "devices(search=cameras)"]                # the first model that can use tools
+    assert {t["function"]["name"] for t in ollama.seen[0]["tools"]} == set(localai.STORED)
+    told = [m["content"] for m in ollama.seen[-1]["messages"] if m["role"] == "tool"]
+    assert "gate-cam" in told[0] and all("There is no tool called" in x for x in told[1:])
+
+
+def test_a_live_model_still_needs_the_tick(desk, ollama):
+    from lineman import localai
+    ollama.plan = [[("scan", {"network": "Cameras"})]]
+    localai.ask(desk, "Scan the cameras", "handy", ollama.url, live=True)
+    assert "ticked" in ollama.seen[-1]["messages"][-1]["content"]
+
+
+def test_a_model_that_goes_in_circles_is_stopped(desk, ollama):
+    from lineman import localai
+    ollama.plan = [[("status", {})]] * 50
+    assert "without reaching an answer" in localai.ask(desk, "?", "handy", ollama.url)
+    assert len(ollama.seen) == localai.ROUNDS
+
+
+def test_no_ollama_is_said_plainly(desk):
+    from lineman import localai
+    from lineman.net import Problem
+    with pytest.raises(Problem, match="Is it running"):
+        localai.ask(desk, "?", url="http://127.0.0.1:9")
+
+
+def test_ai_names():
+    from lineman.logpanel import ai_name
+    assert [ai_name(x) for x in ("claude-code", "claude-ai", "local-agent-mode-lineman", "My app", "")] == [
+        "Claude Code", "Claude desktop", "Claude desktop", "My app", "An AI"]

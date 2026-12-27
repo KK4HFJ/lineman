@@ -71,7 +71,7 @@ class Desk:
 
     def __init__(self, keep=None):
         self.store = keep or store.Store()
-        self.jobs = Jobs(self.store, "Claude")
+        self.jobs = Jobs(self.store, "the AI")
 
     def call(self, tool, args, client="An AI app"):
         """(text, failed)"""
@@ -105,7 +105,7 @@ class Desk:
         outside = self.store.allowed(ips)
         if outside:
             raise Problem(f"The user hasn't ticked a network that covers {what} for you, so nothing was sent. If they want this, they open "
-                          "Lineman, go to Networks, add the network if it isn't there, and tick its Claude box.")
+                          "Lineman, go to Networks, add the network if it isn't there, and tick its AI box.")
 
     def _targets(self, network):
         """[(title, target)] for what was asked."""

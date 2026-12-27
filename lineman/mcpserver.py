@@ -1,4 +1,4 @@
-"""lineman-mcp: what Claude desktop and Claude Code start. `serve` offers the same tools over HTTP, for n8n."""
+"""lineman-mcp: what Claude desktop, Claude Code, and other AI apps start. `serve` offers the same tools over HTTP, for n8n."""
 import hmac
 import os
 import secrets

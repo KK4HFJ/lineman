@@ -82,7 +82,7 @@ def test_import_pasted_lines_and_export(keep):
     assert first["note"] == "keep me" and first["ai_ok"]
 
 
-def test_an_import_cannot_tick_claude(keep):
+def test_an_import_cannot_tick_the_ai_box(keep):
     keep.import_networks("network,name,ai_ok,claude\n10.1.20.0/24,Cameras,1,yes\n")
     assert not keep.networks()[0]["ai_ok"]
 
@@ -147,7 +147,8 @@ def test_find_device(keep, scanned, host):
     find = lambda t: [h["ip"] for h in keep.find_device(t)]
     assert find("10.0.0.1") == ["10.0.0.1"]               # not 10.0.0.10
     assert find("telnet") == find("23") == find("00-80-77-31-c2-30") == ["10.0.0.1"]
-    assert find("raspberry") == ["10.0.0.10"] and find("sensor") == ["10.0.1.1"]
+    assert find("Raspberry Pis") == ["10.0.0.10"] and find("telnets") == ["10.0.0.1"] and find("raspberry telnet") == []
+    assert find("10.0.0") == [] and find("raspberry") == ["10.0.0.10"] and find("sensor") == ["10.0.1.1"]
     assert keep.find_device("sensor")[0]["target"] == "10.0.1.0/24"
 
 

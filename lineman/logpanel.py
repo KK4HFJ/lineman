@@ -13,12 +13,18 @@ def took(seconds):
     return f"{seconds:.0f} s" if seconds < 60 else f"{int(seconds // 60)} min {int(seconds % 60)} s"
 
 
+def ai_name(client):
+    """What an AI app calls itself, as people know it."""
+    c = client.lower()
+    return "Claude Code" if c.startswith("claude-code") else "Claude desktop" if c.startswith(("claude-ai", "local-agent-mode")) else client or "An AI"
+
+
 def ai_line(line):
-    """One entry of the AI log as (time, text), or None."""
+    """One entry of the AI log as (time, who, what), or None."""
     try:
         r = json.loads(line)
         asked = ", ".join(f"{k}={v}" for k, v in r["args"].items())
-        return r["time"], f"{r['tool']}" + (f" ({asked})" if asked else "") + (", refused or failed" if r["result"] == "failed" else "")
+        return r["time"], ai_name(r["client"]), f"{r['tool']}" + (f" ({asked})" if asked else "") + (", refused or failed" if r["result"] == "failed" else "")
     except (ValueError, KeyError, AttributeError, TypeError):
         return None
 
@@ -167,4 +173,4 @@ class LogPanel(QWidget):
         self.ai_at = (self.ai_at if size > self.ai_at else 0) + len(whole)
         for line in whole.decode("utf-8", "replace").splitlines():
             if got := ai_line(line):
-                self.write(f"Claude asked for {got[1]}")
+                self.write(f"{got[1]} asked for {got[2]}")
